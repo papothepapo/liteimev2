@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_screen"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/liteime_screen_padding">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card_hero"
+            android:orientation="vertical"
+            android:padding="@dimen/liteime_card_padding">
+
+            <TextView
+                android:id="@+id/titleView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_badge"
+                android:paddingLeft="@dimen/liteime_status_padding_horizontal"
+                android:paddingTop="@dimen/liteime_ime_section_spacing"
+                android:paddingRight="@dimen/liteime_status_padding_horizontal"
+                android:paddingBottom="@dimen/liteime_ime_section_spacing"
+                android:text="@string/main_eyebrow"
+                android:textColor="@color/liteime_teal_dark"
+                android:textSize="@dimen/liteime_meta_text_size"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_section_spacing"
+                android:text="@string/app_name"
+                android:textColor="@color/liteime_text"
+                android:textSize="@dimen/liteime_hero_title_size"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/subtitleView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:text="@string/main_subtitle"
+                android:textColor="@color/liteime_text_muted"
+                android:textSize="@dimen/liteime_body_text_size" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/liteime_section_spacing"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="@dimen/liteime_card_padding">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/main_setup_title"
+                android:textColor="@color/liteime_text"
+                android:textSize="@dimen/liteime_section_title_size"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_ime_section_spacing"
+                android:text="@string/main_setup_body"
+                android:textColor="@color/liteime_text_muted"
+                android:textSize="@dimen/liteime_body_text_size" />
+
+            <Button
+                android:id="@+id/openImeSettingsButton"
+                style="@style/LiteImeButtonPrimary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_section_spacing"
+                android:text="@string/main_open_ime_settings" />
+
+            <Button
+                android:id="@+id/showImePickerButton"
+                style="@style/LiteImeButtonSecondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:text="@string/main_show_picker" />
+
+            <Button
+                android:id="@+id/keybindingButton"
+                style="@style/LiteImeButtonSecondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:text="@string/main_keybindings" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/liteime_section_spacing"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="@dimen/liteime_card_padding">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/main_tools_title"
+                android:textColor="@color/liteime_text"
+                android:textSize="@dimen/liteime_section_title_size"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_ime_section_spacing"
+                android:text="@string/main_tools_body"
+                android:textColor="@color/liteime_text_muted"
+                android:textSize="@dimen/liteime_body_text_size" />
+
+            <Button
+                android:id="@+id/debugButton"
+                style="@style/LiteImeButtonSecondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_section_spacing"
+                android:text="@string/main_debug" />
+
+            <Button
+                android:id="@+id/requestMicButton"
+                style="@style/LiteImeButtonPrimary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:text="@string/main_request_mic" />
+
+            <TextView
+                android:id="@+id/permissionStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:background="@drawable/bg_card_subtle"
+                android:paddingLeft="@dimen/liteime_status_padding_horizontal"
+                android:paddingTop="@dimen/liteime_status_padding_vertical"
+                android:paddingRight="@dimen/liteime_status_padding_horizontal"
+                android:paddingBottom="@dimen/liteime_status_padding_vertical"
+                android:text="@string/permission_status_default"
+                android:textColor="@color/liteime_text_muted"
+                android:textSize="@dimen/liteime_meta_text_size" />
+
+            <Button
+                android:id="@+id/advancedButton"
+                style="@style/LiteImeButtonSecondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_section_spacing"
+                android:text="@string/main_advanced" />
+
+            <TextView
+                android:id="@+id/versionView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_section_spacing"
+                android:background="@drawable/bg_badge"
+                android:focusable="true"
+                android:paddingLeft="@dimen/liteime_status_padding_horizontal"
+                android:paddingTop="@dimen/liteime_ime_section_spacing"
+                android:paddingRight="@dimen/liteime_status_padding_horizontal"
+                android:paddingBottom="@dimen/liteime_ime_section_spacing"
+                android:text="@string/main_version_hint"
+                android:textColor="@color/liteime_text_muted"
+                android:textSize="@dimen/liteime_meta_text_size" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

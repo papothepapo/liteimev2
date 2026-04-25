@@ -1,0 +1,34 @@
+<resources>
+    <dimen name="liteime_screen_padding">20dp</dimen>
+    <dimen name="liteime_card_padding">18dp</dimen>
+    <dimen name="liteime_section_spacing">16dp</dimen>
+    <dimen name="liteime_element_spacing">10dp</dimen>
+    <dimen name="liteime_status_padding_horizontal">14dp</dimen>
+    <dimen name="liteime_status_padding_vertical">12dp</dimen>
+
+    <dimen name="liteime_hero_title_size">28sp</dimen>
+    <dimen name="liteime_section_title_size">18sp</dimen>
+    <dimen name="liteime_body_text_size">14sp</dimen>
+    <dimen name="liteime_meta_text_size">13sp</dimen>
+
+    <dimen name="liteime_button_min_height">52dp</dimen>
+    <dimen name="liteime_button_padding_horizontal">18dp</dimen>
+    <dimen name="liteime_field_min_height">52dp</dimen>
+    <dimen name="liteime_field_padding_horizontal">16dp</dimen>
+    <dimen name="liteime_field_padding_vertical">14dp</dimen>
+    <dimen name="liteime_debug_field_min_height">160dp</dimen>
+
+    <dimen name="liteime_binding_item_min_height">76dp</dimen>
+    <dimen name="liteime_binding_title_size">16sp</dimen>
+    <dimen name="liteime_binding_value_size">13sp</dimen>
+
+    <dimen name="liteime_ime_outer_padding">6dp</dimen>
+    <dimen name="liteime_ime_panel_padding">8dp</dimen>
+    <dimen name="liteime_ime_section_spacing">5dp</dimen>
+    <dimen name="liteime_ime_mode_text_size">13sp</dimen>
+    <dimen name="liteime_ime_status_text_size">10sp</dimen>
+    <dimen name="liteime_ime_body_text_size">13sp</dimen>
+    <dimen name="liteime_ime_label_text_size">11sp</dimen>
+    <dimen name="liteime_ime_badge_padding_horizontal">10dp</dimen>
+    <dimen name="liteime_ime_badge_padding_vertical">4dp</dimen>
+</resources>

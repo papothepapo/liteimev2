@@ -1,0 +1,16 @@
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+captures/
+.DS_Store
+/.kotlin/
+/app/build/
+/input-core/build/
+/stt-deepgram/build/
+/typing-core/build/
+/dictionary-source/generated/
+/debug-tools/
+/deepgram.local.properties
+

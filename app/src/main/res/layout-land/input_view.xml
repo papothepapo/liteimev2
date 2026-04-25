@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/liteime_ime_bg"
+    android:orientation="vertical"
+    android:padding="@dimen/liteime_ime_outer_padding">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_strip"
+        android:orientation="vertical"
+        android:padding="@dimen/liteime_ime_panel_padding">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/modeText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/liteime_ime_text"
+                android:textSize="@dimen/liteime_ime_mode_text_size"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/streamBadgeText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_stream_badge_live"
+                android:includeFontPadding="false"
+                android:paddingHorizontal="@dimen/liteime_ime_badge_padding_horizontal"
+                android:paddingVertical="@dimen/liteime_ime_badge_padding_vertical"
+                android:textColor="@color/liteime_ime_badge_live_text"
+                android:textSize="@dimen/liteime_ime_label_text_size"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/contentText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/liteime_ime_section_spacing"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/liteime_ime_text"
+            android:textSize="@dimen/liteime_ime_body_text_size" />
+
+        <TextView
+            android:id="@+id/hintText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/liteime_ime_muted"
+            android:textSize="@dimen/liteime_ime_status_text_size" />
+    </LinearLayout>
+</LinearLayout>

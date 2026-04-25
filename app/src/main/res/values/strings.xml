@@ -1,0 +1,66 @@
+<resources>
+    <string name="app_name">LiteIME</string>
+    <string name="main_eyebrow">Keypad T9</string>
+    <string name="main_subtitle">T9 typing for keypad phones, with symbols, emoji, and optional hold-to-talk dictation.</string>
+    <string name="main_setup_title">Setup</string>
+    <string name="main_setup_body">Enable LiteIME, choose it from the picker, then remap keys only if your phone needs it.</string>
+    <string name="main_tools_title">Tools</string>
+    <string name="main_tools_body">Test typing, tune hardware keys, and load dictation settings while keeping D-pad use intact.</string>
+    <string name="main_open_ime_settings">Enable LiteIME</string>
+    <string name="main_show_picker">Choose active keyboard</string>
+    <string name="main_keybindings">Edit hardware bindings</string>
+    <string name="main_debug">Open typing test</string>
+    <string name="main_request_mic">Grant microphone access</string>
+    <string name="main_advanced">Deepgram settings</string>
+    <string name="main_version_hint">Version 0.1.0. Press 7x to unlock Deepgram settings.</string>
+    <string name="permission_status_default">Microphone access is only needed for hold-to-talk dictation.</string>
+    <string name="permission_microphone_granted">Microphone permission granted.</string>
+    <string name="permission_microphone_denied">Microphone permission denied.</string>
+
+    <string name="advanced_title">Deepgram settings</string>
+    <string name="advanced_intro">Deepgram dictation is optional. The API key stays on this device.</string>
+    <string name="advanced_api_key_hint">Deepgram API key</string>
+    <string name="advanced_save">Save typed key</string>
+    <string name="advanced_import">Import from .txt</string>
+    <string name="advanced_saved">API key saved.</string>
+    <string name="advanced_imported">API key imported from text file.</string>
+    <string name="advanced_import_failed">Could not read a key from that file.</string>
+    <string name="advanced_status_default">Used only while the dictation shortcut is held.</string>
+
+    <string name="keybinding_title">Hardware bindings</string>
+    <string name="keybinding_intro">Back and D-pad stay native by default. Remap only when your phone needs different hardware keys.</string>
+    <string name="keybinding_status_default">Pick an action, pick a gesture, then press the hardware key.</string>
+    <string name="keybinding_restore_defaults">Restore device defaults</string>
+    <string name="binding_unassigned">Not assigned</string>
+    <string name="binding_waiting_for_key">Press a hardware key for %1$s.</string>
+    <string name="binding_saved">Binding saved.</string>
+    <string name="binding_restored_defaults">Device-default bindings restored.</string>
+    <string name="binding_key_not_supported">That key is not exposed for remapping on this device yet.</string>
+    <string name="binding_conflict_title">Replace existing binding?</string>
+    <string name="binding_conflict_message">%1$s is already using that key/gesture.</string>
+    <string name="binding_replace">Replace</string>
+    <string name="binding_choose_gesture">Choose gesture for %1$s</string>
+
+    <string name="debug_title">Typing test</string>
+    <string name="debug_intro">Focus the field, switch to LiteIME, and test keypad typing.</string>
+    <string name="debug_hint">Type here with LiteIME</string>
+    <string name="debug_show_picker">Show input method picker</string>
+
+    <string name="mode_format">Mode %1$s</string>
+    <string name="streaming_channel_name">LiteIME listening</string>
+    <string name="streaming_channel_description">Shown while LiteIME is actively streaming microphone audio.</string>
+    <string name="streaming_notification_active_title">LiteIME microphone live</string>
+    <string name="streaming_notification_finalizing_title">LiteIME finalizing dictation</string>
+    <string name="streaming_status_connecting">Connecting to Deepgram…</string>
+    <string name="streaming_status_finalizing">Release detected. Waiting for Deepgram to finish.</string>
+    <string name="streaming_status_sending">Transcript ready. Sending text.</string>
+    <string name="streaming_hint_live">Mic is live. Keep holding to talk, release to send.</string>
+    <string name="streaming_badge_connecting">CONNECT</string>
+    <string name="streaming_badge_live">MIC LIVE</string>
+    <string name="streaming_badge_finalizing">FINALIZING</string>
+    <string name="streaming_badge_ready">READY</string>
+    <string name="streaming_badge_error">MIC ERROR</string>
+    <string name="candidates_empty">2-9 type. OK commits. 0 space. Hold # to talk.</string>
+    <string name="panel_closed">* symbols. Hold * emoji. # mode. Long-press remaps supported.</string>
+    <string name="overlay_hint">L or R moves. OK or Enter picks. Back closes.</string>
+</resources>

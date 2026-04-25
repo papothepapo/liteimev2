@@ -1,0 +1,25 @@
+<resources>
+    <color name="liteime_bg_top">#F7F1E6</color>
+    <color name="liteime_bg_bottom">#E9F1EF</color>
+    <color name="liteime_surface">#FFFDF8</color>
+    <color name="liteime_surface_alt">#F1F6F4</color>
+    <color name="liteime_border">#D5DDD8</color>
+    <color name="liteime_border_strong">#A5C3BD</color>
+    <color name="liteime_text">#14212B</color>
+    <color name="liteime_text_muted">#5D6B76</color>
+    <color name="liteime_teal">#12756D</color>
+    <color name="liteime_teal_dark">#0B4F4A</color>
+    <color name="liteime_teal_soft">#DBEEEA</color>
+    <color name="liteime_amber">#C47A18</color>
+    <color name="liteime_ime_bg">#0E1820</color>
+    <color name="liteime_ime_surface">#172630</color>
+    <color name="liteime_ime_border">#28424F</color>
+    <color name="liteime_ime_text">#F7FBFA</color>
+    <color name="liteime_ime_muted">#A8C5C1</color>
+    <color name="liteime_ime_badge_live_bg">#A71F2F</color>
+    <color name="liteime_ime_badge_live_text">#FFF7F7</color>
+    <color name="liteime_ime_badge_pending_bg">#6E5112</color>
+    <color name="liteime_ime_badge_pending_text">#FFF2D5</color>
+    <color name="liteime_ime_badge_error_bg">#5B2331</color>
+    <color name="liteime_ime_badge_error_text">#FFE8EE</color>
+</resources>
