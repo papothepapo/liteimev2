@@ -52,8 +52,7 @@
                 android:hint="@string/debug_hint"
                 android:importantForAutofill="no"
                 android:inputType="textMultiLine|textCapSentences|textNoSuggestions"
-                android:minHeight="@dimen/liteime_debug_field_min_height"
-                android:showSoftInputOnFocus="false" />
+                android:minHeight="@dimen/liteime_debug_field_min_height" />
 
             <Button
                 android:id="@+id/showKeyboardButton"
