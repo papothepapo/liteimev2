@@ -13,8 +13,6 @@ data class ImeUiState(
     val panelMode: PanelMode = PanelMode.None,
     val streamingState: StreamingState = StreamingState.Idle,
 ) {
-    fun shouldShowPreviewBar(): Boolean =
-        rawSequence.isNotBlank() ||
-            panelMode !is PanelMode.None ||
-            streamingState !is StreamingState.Idle
+    fun shouldShowPreviewBar(): Boolean = true
 }
+

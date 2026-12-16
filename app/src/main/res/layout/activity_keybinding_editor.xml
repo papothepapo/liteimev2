@@ -59,5 +59,8 @@
         android:layout_marginTop="@dimen/liteime_element_spacing"
         android:layout_weight="1"
         android:clipToPadding="false"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
         android:paddingBottom="8dp" />
 </LinearLayout>
+

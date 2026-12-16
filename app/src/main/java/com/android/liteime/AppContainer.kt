@@ -10,10 +10,19 @@ import com.android.liteime.data.RoomBackedLexiconRepository
 import com.android.liteime.data.SettingsRepository
 import com.android.liteime.input.DefaultActionDispatcher
 import com.android.liteime.stt.DeepgramSpeechTranscriber
+import com.android.liteime.typing.LexiconRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineStart
 
 class AppContainer(
     private val application: Application,
 ) {
+    private val lexiconScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val database: LiteImeDatabase by lazy {
         Room.databaseBuilder(
             application,
@@ -38,15 +47,20 @@ class AppContainer(
         EmojiRecentRepository(database.emojiRecentDao())
     }
 
-    val lexiconRepository by lazy {
-        val assetBundle = AssetLexiconLoader(application.assets).load()
-        RoomBackedLexiconRepository(
-            baseEntries = assetBundle.entries,
-            customSeedTerms = assetBundle.seedTerms,
-            learnedWordDao = database.learnedWordDao(),
-        )
+    private val lexiconRepositoryDeferred: Deferred<LexiconRepository> by lazy {
+        lexiconScope.async(start = CoroutineStart.LAZY) {
+            val assetBundle = AssetLexiconLoader(application.assets).load()
+            RoomBackedLexiconRepository(
+                baseEntries = assetBundle.entries,
+                customSeedTerms = assetBundle.seedTerms,
+                learnedWordDao = database.learnedWordDao(),
+            )
+        }
     }
+
+    fun loadLexiconRepository(): Deferred<LexiconRepository> = lexiconRepositoryDeferred
 
     fun createSpeechTranscriber(): DeepgramSpeechTranscriber = DeepgramSpeechTranscriber(application)
 }
+
 

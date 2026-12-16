@@ -1,7 +1,7 @@
 package com.android.liteime.typing
 
 enum class InputMode(val label: String) {
-    PREDICTIVE_EN("Predictive"),
+    PREDICTIVE_EN("T9"),
     MULTITAP_UPPER("ABC"),
     MULTITAP_LOWER("abc"),
     NUMERIC("123"),
@@ -14,4 +14,5 @@ enum class InputMode(val label: String) {
         NUMERIC -> PREDICTIVE_EN
     }
 }
+
 

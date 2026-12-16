@@ -13,40 +13,12 @@ class T9TypingEngine(
     private var activeMultiTapIndex: Int = 0
     private var activeMultiTapTimestamp: Long = 0L
     private var selectedSuggestionIndex: Int = 0
+    private var compositionContext: EditorContext? = null
 
     override fun snapshot(context: EditorContext): CompositionSnapshot {
-        val suggestions = when (inputMode) {
-            InputMode.PREDICTIVE_EN -> lexiconRepository.suggestionsForSequence(
-                sequence = predictiveDigits.toString(),
-                context = context,
-            )
-            InputMode.MULTITAP_UPPER,
-            InputMode.MULTITAP_LOWER,
-            -> {
-                val current = currentMultiTapText(context)
-                if (current.isBlank()) emptyList() else listOf(Suggestion(current, score = 1))
-            }
-
-            InputMode.NUMERIC -> {
-                val current = predictiveDigits.toString()
-                if (current.isBlank()) emptyList() else listOf(Suggestion(current, score = 1))
-            }
-        }
-        val composing = when (inputMode) {
-            InputMode.PREDICTIVE_EN -> suggestions.getOrNull(selectedSuggestionIndex)?.text.orEmpty()
-            InputMode.MULTITAP_UPPER,
-            InputMode.MULTITAP_LOWER,
-            -> currentMultiTapText(context)
-
-            InputMode.NUMERIC -> predictiveDigits.toString()
-        }
-        val safeIndex = selectedSuggestionIndex.coerceIn(0, suggestions.lastIndex.coerceAtLeast(0))
-        return CompositionSnapshot(
-            inputMode = inputMode,
-            composingText = composing,
-            rawSequence = currentRawSequence(),
-            suggestions = suggestions,
-            selectedIndex = safeIndex,
+        return buildSnapshot(
+            context = context,
+            suggestions = suggestionsFor(context),
         )
     }
 
@@ -59,6 +31,9 @@ class T9TypingEngine(
     }
 
     override fun onDigit(digit: Int, eventTime: Long, context: EditorContext): CompositionSnapshot {
+        if (canStartCompositionWith(digit)) {
+            captureCompositionContext(context)
+        }
         when (inputMode) {
             InputMode.PREDICTIVE_EN -> {
                 if (digit in 2..9) {
@@ -66,7 +41,6 @@ class T9TypingEngine(
                     selectedSuggestionIndex = 0
                 }
             }
-
             InputMode.MULTITAP_UPPER,
             InputMode.MULTITAP_LOWER,
             -> handleMultiTap(digit, eventTime)
@@ -79,6 +53,66 @@ class T9TypingEngine(
         }
         return snapshot(context)
     }
+
+    private fun suggestionsFor(context: EditorContext): List<Suggestion> = when (inputMode) {
+        InputMode.PREDICTIVE_EN -> lexiconRepository.suggestionsForSequence(
+            sequence = predictiveDigits.toString(),
+            context = effectiveContext(context),
+        )
+
+        InputMode.MULTITAP_UPPER,
+        InputMode.MULTITAP_LOWER,
+        -> {
+            val current = currentMultiTapText(effectiveContext(context))
+            if (current.isBlank()) emptyList() else listOf(Suggestion(current, score = 1))
+        }
+
+        InputMode.NUMERIC -> {
+            val current = predictiveDigits.toString()
+            if (current.isBlank()) emptyList() else listOf(Suggestion(current, score = 1))
+        }
+    }
+
+    private fun buildSnapshot(
+        context: EditorContext,
+        suggestions: List<Suggestion>,
+    ): CompositionSnapshot {
+        val safeIndex = selectedSuggestionIndex.coerceIn(0, suggestions.lastIndex.coerceAtLeast(0))
+        val composing = when (inputMode) {
+            InputMode.PREDICTIVE_EN -> suggestions.getOrNull(safeIndex)?.text
+                ?: predictiveDigits.toString()
+
+            InputMode.MULTITAP_UPPER,
+            InputMode.MULTITAP_LOWER,
+            -> currentMultiTapText(effectiveContext(context))
+
+            InputMode.NUMERIC -> predictiveDigits.toString()
+        }
+        return CompositionSnapshot(
+            inputMode = inputMode,
+            composingText = composing,
+            rawSequence = currentRawSequence(),
+            suggestions = suggestions,
+            selectedIndex = safeIndex,
+        )
+    }
+
+    private fun canStartCompositionWith(digit: Int): Boolean = when (inputMode) {
+        InputMode.PREDICTIVE_EN,
+        InputMode.MULTITAP_UPPER,
+        InputMode.MULTITAP_LOWER,
+        -> digit in 2..9
+
+        InputMode.NUMERIC -> digit in 0..9
+    }
+
+    private fun captureCompositionContext(context: EditorContext) {
+        if (!hasComposition()) {
+            compositionContext = context
+        }
+    }
+
+    private fun effectiveContext(context: EditorContext): EditorContext = compositionContext ?: context
 
     override fun onBackspace(context: EditorContext): CompositionSnapshot {
         when (inputMode) {
@@ -99,42 +133,44 @@ class T9TypingEngine(
                 }
             }
         }
+        if (!hasComposition()) compositionContext = null
         return snapshot(context)
     }
 
     override fun selectNextSuggestion(context: EditorContext): CompositionSnapshot {
-        val suggestions = snapshot(context).suggestions
+        val suggestions = suggestionsFor(context)
         if (suggestions.isNotEmpty()) {
             selectedSuggestionIndex = (selectedSuggestionIndex + 1) % suggestions.size
         }
-        return snapshot(context)
+        return buildSnapshot(context, suggestions)
     }
 
     override fun selectPreviousSuggestion(context: EditorContext): CompositionSnapshot {
-        val suggestions = snapshot(context).suggestions
+        val suggestions = suggestionsFor(context)
         if (suggestions.isNotEmpty()) {
             selectedSuggestionIndex = if (selectedSuggestionIndex == 0) suggestions.lastIndex else selectedSuggestionIndex - 1
         }
-        return snapshot(context)
+        return buildSnapshot(context, suggestions)
     }
 
     override fun commitCurrentSelection(context: EditorContext): String? {
         return when (inputMode) {
             InputMode.PREDICTIVE_EN -> {
-                val snapshot = snapshot(context)
-                val selected = snapshot.suggestions.getOrNull(selectedSuggestionIndex)?.text
-                    ?: predictiveDigits.toString().takeIf { it.isNotBlank() }
+                val suggestions = suggestionsFor(context)
+                val safeIndex = selectedSuggestionIndex.coerceIn(0, suggestions.lastIndex.coerceAtLeast(0))
+                val selected = suggestions.getOrNull(safeIndex)?.text
+                val fallback = predictiveDigits.toString().takeIf { it.isNotBlank() }
                 if (!selected.isNullOrBlank()) {
                     lexiconRepository.recordAcceptedWord(selected)
                 }
                 clear()
-                selected
+                selected ?: fallback
             }
 
             InputMode.MULTITAP_UPPER,
             InputMode.MULTITAP_LOWER,
             -> {
-                val text = currentMultiTapText(context).takeIf { it.isNotBlank() }
+                val text = currentMultiTapText(effectiveContext(context)).takeIf { it.isNotBlank() }
                 if (!text.isNullOrBlank()) {
                     lexiconRepository.recordAcceptedWord(text)
                 }
@@ -159,6 +195,7 @@ class T9TypingEngine(
         activeMultiTapIndex = 0
         activeMultiTapTimestamp = 0L
         selectedSuggestionIndex = 0
+        compositionContext = null
     }
 
     private fun currentRawSequence(): String = when (inputMode) {
@@ -213,3 +250,4 @@ class T9TypingEngine(
         return char.toString()
     }
 }
+

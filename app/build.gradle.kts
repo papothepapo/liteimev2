@@ -1,6 +1,5 @@
-import groovy.json.JsonSlurper
 import java.io.DataOutputStream
-import kotlin.math.abs
+import java.util.Locale
 
 plugins {
     id("com.android.application")
@@ -20,29 +19,21 @@ abstract class GenerateLexiconAssetsTask : DefaultTask() {
 
     @TaskAction
     fun generate() {
-        val loader = JsonSlurper()
-        val sourceHitCounts = linkedMapOf<String, Int>()
-        sourceFiles.files
-            .sortedBy { it.name }
-            .forEach { file ->
-                @Suppress("UNCHECKED_CAST")
-                val parsed = loader.parse(file) as List<Any?>
-                val wordsInFile = linkedSetOf<String>()
-                parsed.asSequence()
-                    .mapNotNull { it?.toString() }
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                    .map { it.lowercase() }
-                    .forEach(wordsInFile::add)
-                wordsInFile.forEach { word ->
-                    sourceHitCounts[word] = (sourceHitCounts[word] ?: 0) + 1
-                }
+        val frequencyRows = linkedMapOf<String, FrequencyRow>()
+        sourceFiles.files.sortedBy { it.name }.forEach { file ->
+            file.forEachLine { line ->
+                val parts = line.split('\t')
+                if (parts.size < 3) return@forEachLine
+                val rank = parts[0].toIntOrNull() ?: return@forEachLine
+                val word = normalizeWord(parts[1]) ?: return@forEachLine
+                val frequency = parts[2].toLongOrNull() ?: return@forEachLine
+                frequencyRows.putIfAbsent(word, FrequencyRow(rank, frequency))
             }
+        }
 
         val customSeedTerms = customSeedFile.get().asFile.readLines()
-            .map { it.trim() }
-            .filter { it.isNotBlank() && !it.startsWith("#") }
-            .map { it.lowercase() }
+            .asSequence()
+            .mapNotNull(::normalizeWord)
             .toSet()
 
         val lexiconDir = outputDir.dir("lexicon").get().asFile.apply { mkdirs() }
@@ -50,36 +41,19 @@ abstract class GenerateLexiconAssetsTask : DefaultTask() {
         val seedFile = lexiconDir.resolve("custom_seed.txt")
 
         DataOutputStream(lexiconFile.outputStream().buffered()).use { output ->
-            val normalized = (sourceHitCounts.keys + customSeedTerms).sorted().mapNotNull { word ->
-                val sequence = word
-                    .filter { it.isLetter() }
-                    .map { letter ->
-                        when (letter) {
-                            in 'a'..'c' -> '2'
-                            in 'd'..'f' -> '3'
-                            in 'g'..'i' -> '4'
-                            in 'j'..'l' -> '5'
-                            in 'm'..'o' -> '6'
-                            in 'p'..'s' -> '7'
-                            in 't'..'v' -> '8'
-                            in 'w'..'z' -> '9'
-                            else -> null
-                        }
-                    }
-                    .joinToString("")
-                if (sequence.isBlank()) {
-                    null
-                } else {
-                    Triple(
-                        word,
-                        sequence,
-                        heuristicWeight(word = word, sourceHits = sourceHitCounts[word] ?: 0),
-                    )
+            val allWords = (frequencyRows.keys + customSeedTerms)
+                .distinct()
+                .sortedWith(compareBy<String> { frequencyRows[it]?.rank ?: Int.MAX_VALUE }.thenBy { it })
+                .mapIndexed { index, word ->
+                    val row = frequencyRows[word]
+                    val rank = row?.rank ?: (frequencyRows.size + index + 1)
+                    val sequence = word.mapNotNull(::digitFor).joinToString("")
+                    Triple(word, sequence, frequencyWeight(rank))
                 }
-            }
+                .filter { (_, sequence, _) -> sequence.isNotBlank() }
 
-            output.writeInt(normalized.size)
-            normalized.forEach { (word, sequence, weight) ->
+            output.writeInt(allWords.size)
+            allWords.forEach { (word, sequence, weight) ->
                 output.writeUTF(word)
                 output.writeUTF(sequence)
                 output.writeInt(weight)
@@ -89,21 +63,35 @@ abstract class GenerateLexiconAssetsTask : DefaultTask() {
         seedFile.writeText(customSeedFile.get().asFile.readText())
     }
 
-    private fun heuristicWeight(word: String, sourceHits: Int): Int {
-        val length = word.count(Char::isLetter)
-        val sourceBoost = sourceHits * 120
-        val lengthBoost = (180 - abs(length - 5) * 25).coerceAtLeast(40)
-        val asciiBoost = if (word.all { it in 'a'..'z' }) 20 else 0
-        return sourceBoost + lengthBoost + asciiBoost
+    private data class FrequencyRow(
+        val rank: Int,
+        val frequency: Long,
+    )
+
+    private fun normalizeWord(raw: String): String? {
+        val word = raw.trim().lowercase(Locale.US)
+        return word.takeIf { it.matches(Regex("[a-z]+(?:'[a-z]+)*")) }
     }
+
+    private fun digitFor(letter: Char): Char? = when (letter) {
+        in 'a'..'c' -> '2'
+        in 'd'..'f' -> '3'
+        in 'g'..'i' -> '4'
+        in 'j'..'l' -> '5'
+        in 'm'..'o' -> '6'
+        in 'p'..'s' -> '7'
+        in 't'..'v' -> '8'
+        in 'w'..'z' -> '9'
+        else -> null
+    }
+
+    private fun frequencyWeight(rank: Int): Int =
+        (100_000 / (rank + 10)).coerceAtLeast(1)
 }
 
 val generateLexiconAssets by tasks.registering(GenerateLexiconAssetsTask::class) {
     sourceFiles.from(
-        rootProject.layout.projectDirectory.file("dictionary-source/english-words-70.json"),
-        rootProject.layout.projectDirectory.file("dictionary-source/american-words-70.json"),
-        rootProject.layout.projectDirectory.file("dictionary-source/british-words-70.json"),
-        rootProject.layout.projectDirectory.file("dictionary-source/australian-words-70.json"),
+        rootProject.layout.projectDirectory.file("dictionary-source/frequency-english-50k.tsv"),
     )
     customSeedFile.set(rootProject.layout.projectDirectory.file("dictionary-source/custom-seed.txt"))
     outputDir.set(layout.buildDirectory.dir("generated/assets"))
@@ -179,3 +167,4 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }
+

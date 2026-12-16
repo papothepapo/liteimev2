@@ -1,6 +1,7 @@
 package com.android.liteime.data
 
 import android.content.res.AssetManager
+import android.util.Log
 import com.android.liteime.typing.LexiconEntry
 import java.io.DataInputStream
 
@@ -13,10 +14,12 @@ class AssetLexiconLoader(
     )
 
     fun load(): AssetBundle {
-        val entries = runCatching {
-            DataInputStream(assetManager.open("lexicon/base.lex").buffered()).use { input ->
+        return try {
+            val entries = DataInputStream(assetManager.open("lexicon/base.lex").buffered()).use { input ->
+                val count = input.readInt()
+                require(count >= 0) { "negative lexicon entry count: $count" }
                 buildList {
-                    repeat(input.readInt()) {
+                    repeat(count) {
                         add(
                             LexiconEntry(
                                 word = input.readUTF(),
@@ -27,12 +30,18 @@ class AssetLexiconLoader(
                     }
                 }
             }
-        }.getOrDefault(emptyList())
-        val seedTerms = runCatching {
-            assetManager.open("lexicon/custom_seed.txt").bufferedReader().useLines { lines ->
+            val seedTerms = assetManager.open("lexicon/custom_seed.txt").bufferedReader().useLines { lines ->
                 lines.map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }.toSet()
             }
-        }.getOrDefault(emptySet())
-        return AssetBundle(entries = entries, seedTerms = seedTerms)
+            AssetBundle(entries = entries, seedTerms = seedTerms)
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to load bundled lexicon assets", error)
+            throw IllegalStateException("Unable to load bundled lexicon assets", error)
+        }
+    }
+
+    private companion object {
+        const val TAG = "AssetLexiconLoader"
     }
 }
+

@@ -2,13 +2,12 @@ package com.android.liteime.ime
 
 import com.android.liteime.stt.StreamingState
 import kotlin.test.Test
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ImeUiStateTest {
     @Test
-    fun hidesPreviewBarWhileIdle() {
-        assertFalse(ImeUiState().shouldShowPreviewBar())
+    fun keepsSlimPreviewBarWhileIdle() {
+        assertTrue(ImeUiState().shouldShowPreviewBar())
     }
 
     @Test
@@ -34,3 +33,4 @@ class ImeUiStateTest {
         assertTrue(state.shouldShowPreviewBar())
     }
 }
+

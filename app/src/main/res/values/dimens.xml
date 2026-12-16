@@ -26,9 +26,12 @@
     <dimen name="liteime_ime_panel_padding">6dp</dimen>
     <dimen name="liteime_ime_section_spacing">4dp</dimen>
     <dimen name="liteime_ime_mode_text_size">11sp</dimen>
+    <dimen name="liteime_ime_chip_padding_horizontal">7dp</dimen>
+    <dimen name="liteime_ime_chip_padding_vertical">2dp</dimen>
     <dimen name="liteime_ime_status_text_size">9sp</dimen>
     <dimen name="liteime_ime_body_text_size">12sp</dimen>
     <dimen name="liteime_ime_label_text_size">10sp</dimen>
     <dimen name="liteime_ime_badge_padding_horizontal">8dp</dimen>
     <dimen name="liteime_ime_badge_padding_vertical">3dp</dimen>
 </resources>
+

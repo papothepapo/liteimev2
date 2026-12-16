@@ -1,5 +1,6 @@
 package com.android.liteime.data
 
+import android.util.Log
 import com.android.liteime.typing.LexiconEntry
 import com.android.liteime.typing.EditorContext
 import com.android.liteime.typing.LexiconRepository
@@ -9,12 +10,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class RoomBackedLexiconRepository(
     baseEntries: List<LexiconEntry>,
     customSeedTerms: Set<String>,
     private val learnedWordDao: LearnedWordDao,
 ) : LexiconRepository {
+    private companion object {
+        const val TAG = "RoomLexiconRepository"
+        val WORD_PATTERN = Regex("[a-z]+(?:'[a-z]+)*")
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val delegate = WeightedLexiconRepository(
         baseEntries = baseEntries,
@@ -23,10 +30,12 @@ class RoomBackedLexiconRepository(
 
     init {
         scope.launch {
-            val learnedWords = runCatching {
-                learnedWordDao.getAll().associate { it.word to it.acceptCount }
-            }.getOrDefault(emptyMap())
-            delegate.primeLearnedWords(learnedWords)
+            try {
+                val learnedWords = learnedWordDao.getAll().associate { it.word to it.acceptCount }
+                delegate.primeLearnedWords(learnedWords)
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to load learned words", error)
+            }
         }
     }
 
@@ -41,23 +50,29 @@ class RoomBackedLexiconRepository(
     )
 
     override fun recordAcceptedWord(word: String) {
-        delegate.recordAcceptedWord(word)
+        val normalized = word.trim().lowercase(Locale.US)
+        if (!normalized.matches(WORD_PATTERN)) return
+        delegate.recordAcceptedWord(normalized)
         scope.launch {
-            val normalized = word.lowercase()
-            val updated = learnedWordDao.incrementExisting(normalized)
-            if (updated == 0) {
-                val inserted = learnedWordDao.insertIgnore(
-                    LearnedWordEntity(
-                        word = normalized,
-                        acceptCount = 1,
-                    ),
-                )
-                if (inserted == -1L) {
-                    learnedWordDao.incrementExisting(normalized)
+            try {
+                val updated = learnedWordDao.incrementExisting(normalized)
+                if (updated == 0) {
+                    val inserted = learnedWordDao.insertIgnore(
+                        LearnedWordEntity(
+                            word = normalized,
+                            acceptCount = 1,
+                        ),
+                    )
+                    if (inserted == -1L) {
+                        learnedWordDao.incrementExisting(normalized)
+                    }
                 }
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to persist learned word", error)
             }
         }
     }
 
     override fun customSeedTerms(): Set<String> = delegate.customSeedTerms()
 }
+

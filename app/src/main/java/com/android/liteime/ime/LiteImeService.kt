@@ -2,7 +2,12 @@ package com.android.liteime.ime
 
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -27,18 +32,20 @@ import com.android.liteime.typing.EditorContext
 import com.android.liteime.typing.InputMode
 import com.android.liteime.typing.QuickPunctuationCycler
 import com.android.liteime.typing.T9TypingEngine
+import com.android.liteime.typing.WeightedLexiconRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.await
 import kotlin.math.min
 
 class LiteImeService : InputMethodService() {
     private val appContainer by lazy { (application as LiteImeApp).appContainer }
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val typingEngine by lazy { T9TypingEngine(appContainer.lexiconRepository) }
+    private var typingEngine: T9TypingEngine? = null
     private val punctuationCycler = QuickPunctuationCycler()
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var emojiRecentRepository: EmojiRecentRepository
@@ -46,12 +53,19 @@ class LiteImeService : InputMethodService() {
     private lateinit var notificationHelper: StreamingNotificationHelper
 
     private lateinit var modeText: TextView
+    private lateinit var digitText: TextView
+    private lateinit var counterText: TextView
     private lateinit var streamBadgeText: TextView
+    private lateinit var panelTitleText: TextView
     private lateinit var contentText: TextView
     private lateinit var hintText: TextView
     private var inputView: View? = null
 
     private var imeUiState = ImeUiState()
+    private var dictionaryLoading = true
+    private var dictionaryError: String? = null
+    private val pendingDigits = StringBuilder()
+    private var compositionContextBeforeCursor: String? = null
     private var activeKeymap: KeymapProfile = DefaultKeymaps.factoryDefault()
     private val backspaceRepeater by lazy {
         BackspaceRepeater(
@@ -137,6 +151,7 @@ class LiteImeService : InputMethodService() {
                 render()
             }
         }
+        startLexiconLoad()
     }
 
     override fun onDestroy() {
@@ -148,11 +163,56 @@ class LiteImeService : InputMethodService() {
         serviceScope.cancel()
     }
 
+    private fun startLexiconLoad() {
+        serviceScope.launch {
+            try {
+                val repository = appContainer.loadLexiconRepository().await()
+                typingEngine = T9TypingEngine(repository)
+                dictionaryError = null
+            } catch (error: Exception) {
+                Log.e(TAG, "Dictionary initialization failed", error)
+                typingEngine = T9TypingEngine(
+                    WeightedLexiconRepository(
+                        baseEntries = emptyList(),
+                        seedTerms = emptySet(),
+                    ),
+                )
+                dictionaryError = error.message ?: getString(R.string.dictionary_error)
+            } finally {
+                dictionaryLoading = false
+                replayPendingDigits()
+                val engine = typingEngine
+                if (engine == null) {
+                    render()
+                } else {
+                    renderSnapshot(engine.snapshot(editorContext()))
+                }
+            }
+        }
+    }
+
+    private fun replayPendingDigits() {
+        val engine = typingEngine ?: return
+        if (pendingDigits.isEmpty()) return
+        val context = editorContext()
+        pendingDigits.forEach { digit ->
+            engine.onDigit(digit.digitToInt(), SystemClock.uptimeMillis(), context)
+        }
+        pendingDigits.clear()
+    }
+
+    private companion object {
+        const val TAG = "LiteImeService"
+    }
+
     override fun onCreateInputView(): View {
         val view = LayoutInflater.from(this).inflate(R.layout.input_view, FrameLayout(this), false)
         inputView = view
         modeText = view.findViewById(R.id.modeText)
+        digitText = view.findViewById(R.id.digitText)
+        counterText = view.findViewById(R.id.counterText)
         streamBadgeText = view.findViewById(R.id.streamBadgeText)
+        panelTitleText = view.findViewById(R.id.panelTitleText)
         contentText = view.findViewById(R.id.contentText)
         hintText = view.findViewById(R.id.hintText)
         render()
@@ -162,12 +222,20 @@ class LiteImeService : InputMethodService() {
     override fun onStartInput(attribute: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         dictationController.cancelIfNeeded()
-        typingEngine.clear()
         recognizer.clear()
         backspaceRepeater.stop()
         punctuationCycler.reset()
-        imeUiState = imeUiState.copy(panelMode = PanelMode.None)
-        renderSnapshot(typingEngine.snapshot(editorContext()))
+        compositionContextBeforeCursor = null
+        pendingDigits.clear()
+        imeUiState = imeUiState.copy(
+            composingText = "",
+            rawSequence = "",
+            suggestions = emptyList(),
+            selectedSuggestionIndex = 0,
+            panelMode = PanelMode.None,
+        )
+        typingEngine?.clear()
+        render()
         syncInputViewVisibility()
     }
 
@@ -195,7 +263,8 @@ class LiteImeService : InputMethodService() {
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        if (!typingEngine.hasComposition() || candidatesStart < 0 || candidatesEnd < 0) return
+        val engine = typingEngine ?: return
+        if (!engine.hasComposition() || candidatesStart < 0 || candidatesEnd <= candidatesStart) return
 
         val movedOutsideComposition =
             newSelStart < candidatesStart ||
@@ -228,6 +297,9 @@ class LiteImeService : InputMethodService() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         dispatchPendingPresses(event.eventTime)
         maybeTrackVolumeKey(keyCode)
+        if (handlePanelConsumedKey(keyCode)) {
+            return true
+        }
         if (handleDialerStyleKey(keyCode)) {
             return true
         }
@@ -264,7 +336,10 @@ class LiteImeService : InputMethodService() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         dispatchPendingPresses(event.eventTime)
         maybeTrackVolumeKey(keyCode)
-        if (shouldSkipKeyUpForImmediateDigit(keyCode) || shouldSkipKeyUpForDialerStyleKey(keyCode)) {
+        if (shouldSkipKeyUpForPanelKey(keyCode) ||
+            shouldSkipKeyUpForImmediateDigit(keyCode) ||
+            shouldSkipKeyUpForDialerStyleKey(keyCode)
+        ) {
             return true
         }
 
@@ -291,10 +366,10 @@ class LiteImeService : InputMethodService() {
     private fun handleDialerStyleKey(keyCode: Int): Boolean {
         if (imeUiState.panelMode !is PanelMode.None || !isDialerStyleTarget()) return false
         val literal = keyCode.toDialpadTextOrNull() ?: return false
-        typingEngine.clear()
+        typingEngine?.clear()
         currentInputConnection?.finishComposingText()
         currentInputConnection?.commitText(literal, 1)
-        renderSnapshot(typingEngine.snapshot(editorContext()))
+        renderSnapshot(typingEngine?.snapshot(editorContext()))
         return true
     }
 
@@ -309,7 +384,19 @@ class LiteImeService : InputMethodService() {
         }
 
         val digit = keyCode.toDigitOrNull() ?: return false
-        val shouldHandle = when (typingEngine.inputMode) {
+        if (event.repeatCount > 0) return true
+        val engine = typingEngine
+        if (engine == null) {
+            if (digit !in 2..9) return false
+            pendingDigits.append(digit)
+            imeUiState = imeUiState.copy(
+                composingText = pendingDigits.toString(),
+                rawSequence = pendingDigits.toString(),
+            )
+            render()
+            return true
+        }
+        val shouldHandle = when (engine.inputMode) {
             InputMode.PREDICTIVE_EN -> digit in 2..9
             InputMode.MULTITAP_UPPER,
             InputMode.MULTITAP_LOWER,
@@ -319,7 +406,11 @@ class LiteImeService : InputMethodService() {
         }
         if (!shouldHandle) return false
 
-        val snapshot = typingEngine.onDigit(digit, event.eventTime, editorContext())
+        val context = editorContext()
+        if (!engine.hasComposition()) {
+            compositionContextBeforeCursor = context.textBeforeCursor
+        }
+        val snapshot = engine.onDigit(digit, event.eventTime, context)
         punctuationCycler.reset()
         renderSnapshot(snapshot)
         return true
@@ -331,7 +422,7 @@ class LiteImeService : InputMethodService() {
         }
 
         val digit = keyCode.toDigitOrNull() ?: return false
-        return when (typingEngine.inputMode) {
+        return when (typingEngine?.inputMode ?: InputMode.PREDICTIVE_EN) {
             InputMode.PREDICTIVE_EN,
             InputMode.MULTITAP_UPPER,
             InputMode.MULTITAP_LOWER,
@@ -340,6 +431,15 @@ class LiteImeService : InputMethodService() {
             InputMode.NUMERIC -> digit in 0..9
         }
     }
+
+    private fun handlePanelConsumedKey(keyCode: Int): Boolean =
+        imeUiState.panelMode !is PanelMode.None && keyCode.isPanelConsumedKey()
+
+    private fun shouldSkipKeyUpForPanelKey(keyCode: Int): Boolean =
+        imeUiState.panelMode !is PanelMode.None && keyCode.isPanelConsumedKey()
+
+    private fun Int.isPanelConsumedKey(): Boolean =
+        this in KeyCodes.KEY_0..KeyCodes.KEY_9 || this == KeyCodes.STAR || this == KeyCodes.POUND
 
     private fun handleTrigger(trigger: HardwareTrigger, eventTime: Long): Boolean {
         if (dictationController.isReleaseTrigger(trigger)) {
@@ -355,6 +455,11 @@ class LiteImeService : InputMethodService() {
             return true
         }
 
+        if (imeUiState.panelMode !is PanelMode.None && trigger.gestureType == GestureType.PRESS) {
+            if (isNativeCommitKey(trigger.keyCode)) return handleNativeCommitTrigger(trigger)
+            if (isPanelNavigationKey(trigger.keyCode)) return handlePanelNavigation(trigger)
+        }
+
         val action = appContainer.actionDispatcher.resolveAction(trigger, activeKeymap)
         if (action == null) {
             if (trigger.gestureType == GestureType.LONG_PRESS && hasDictationReleaseBinding(trigger.keyCode)) {
@@ -364,21 +469,23 @@ class LiteImeService : InputMethodService() {
                 )
                 return true
             }
-            return handleNativeCommitTrigger(trigger) || handlePanelNavigation(trigger)
+            return handleNativeCommitTrigger(trigger) ||
+                handlePanelNavigation(trigger) ||
+                handleCandidateNavigation(trigger)
         }
         when (action) {
             ImeAction.INSERT_SPACE -> {
                 commitCompositionIfPresent()
                 currentInputConnection?.commitText(" ", 1)
                 punctuationCycler.reset()
-                renderSnapshot(typingEngine.snapshot(editorContext()))
+                renderSnapshot(typingEngine?.snapshot(editorContext()))
             }
 
             ImeAction.INSERT_NEWLINE -> {
                 commitCompositionIfPresent()
                 currentInputConnection?.commitText("\n", 1)
                 punctuationCycler.reset()
-                renderSnapshot(typingEngine.snapshot(editorContext()))
+                renderSnapshot(typingEngine?.snapshot(editorContext()))
             }
 
             ImeAction.QUICK_PUNCTUATION -> {
@@ -395,7 +502,7 @@ class LiteImeService : InputMethodService() {
             ImeAction.CYCLE_MODE -> {
                 commitCompositionIfPresent()
                 punctuationCycler.reset()
-                renderSnapshot(typingEngine.cycleMode(editorContext()))
+                typingEngine?.let { renderSnapshot(it.cycleMode(editorContext())) }
             }
 
             ImeAction.START_DICTATION_HOLD -> {
@@ -408,17 +515,17 @@ class LiteImeService : InputMethodService() {
             }
             ImeAction.NEXT_CANDIDATE -> {
                 if (imeUiState.panelMode is PanelMode.None) {
-                    renderSnapshot(typingEngine.selectNextSuggestion(editorContext()))
+                    typingEngine?.let { renderSnapshot(it.selectNextSuggestion(editorContext())) }
                 } else {
-                    shiftPanelSelection(1)
+                    shiftPanelSelection(deltaColumn = 1, deltaRow = 0)
                 }
             }
 
             ImeAction.PREVIOUS_CANDIDATE -> {
                 if (imeUiState.panelMode is PanelMode.None) {
-                    renderSnapshot(typingEngine.selectPreviousSuggestion(editorContext()))
+                    typingEngine?.let { renderSnapshot(it.selectPreviousSuggestion(editorContext())) }
                 } else {
-                    shiftPanelSelection(-1)
+                    shiftPanelSelection(deltaColumn = -1, deltaRow = 0)
                 }
             }
 
@@ -452,18 +559,31 @@ class LiteImeService : InputMethodService() {
     }
 
     private fun commitCompositionIfPresent(): Boolean {
-        val committed = typingEngine.commitCurrentSelection(editorContext()) ?: return false
+        val engine = typingEngine
+        if (engine == null) {
+            val pending = pendingDigits.toString().takeIf { it.isNotBlank() } ?: return false
+            currentInputConnection?.commitText(pending, 1)
+            pendingDigits.clear()
+            compositionContextBeforeCursor = null
+            imeUiState = imeUiState.copy(composingText = "", rawSequence = "")
+            render()
+            return true
+        }
+        val committed = engine.commitCurrentSelection(editorContext()) ?: return false
         currentInputConnection?.commitText(committed, 1)
-        renderSnapshot(typingEngine.snapshot(editorContext()))
+        compositionContextBeforeCursor = null
+        renderSnapshot(engine.snapshot(editorContext()))
         return true
     }
 
     private fun openSymbolsPanel() {
+        commitCompositionIfPresent()
         imeUiState = imeUiState.copy(panelMode = PanelMode.Symbols(EmojiCatalog.symbols))
         render()
     }
 
     private fun openEmojiPanel() {
+        commitCompositionIfPresent()
         serviceScope.launch(Dispatchers.IO) {
             val recent = emojiRecentRepository.recent(limit = 30)
             launch(Dispatchers.Main) {
@@ -473,10 +593,17 @@ class LiteImeService : InputMethodService() {
         }
     }
 
-    private fun shiftPanelSelection(delta: Int) {
+    private fun shiftPanelSelection(deltaColumn: Int, deltaRow: Int) {
         val panel = imeUiState.panelMode
         if (panel is PanelMode.None || panel.items.isEmpty()) return
-        val nextIndex = (panel.selectedIndex + delta).mod(panel.items.size)
+        val columns = 5
+        val currentRow = panel.selectedIndex / columns
+        val currentColumn = panel.selectedIndex % columns
+        val targetRow = (currentRow + deltaRow).coerceIn(0, (panel.items.lastIndex / columns))
+        val rowStart = targetRow * columns
+        val rowCount = min(columns, panel.items.size - rowStart)
+        val targetColumn = (currentColumn + deltaColumn).coerceIn(0, rowCount - 1)
+        val nextIndex = rowStart + targetColumn
         imeUiState = imeUiState.copy(
             panelMode = when (panel) {
                 is PanelMode.Symbols -> panel.copy(selectedIndex = nextIndex)
@@ -513,7 +640,11 @@ class LiteImeService : InputMethodService() {
         currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
 
-    private fun renderSnapshot(snapshot: CompositionSnapshot) {
+    private fun renderSnapshot(snapshot: CompositionSnapshot?) {
+        if (snapshot == null) {
+            render()
+            return
+        }
         imeUiState = imeUiState.copy(
             inputMode = snapshot.inputMode,
             composingText = snapshot.composingText,
@@ -521,16 +652,28 @@ class LiteImeService : InputMethodService() {
             suggestions = snapshot.suggestions,
             selectedSuggestionIndex = snapshot.selectedIndex,
         )
+        if (snapshot.rawSequence.isBlank()) {
+            compositionContextBeforeCursor = null
+        }
         render()
     }
 
     private fun render() {
         syncInputViewVisibility()
-        inputView?.visibility = if (shouldRenderPreviewBar()) View.VISIBLE else View.GONE
+        inputView?.visibility = if (hasPreviewableTextTarget()) View.VISIBLE else View.GONE
         if (!::modeText.isInitialized) return
 
-        modeText.text = getString(R.string.mode_format, imeUiState.inputMode.label)
+        modeText.text = imeUiState.inputMode.label
+        digitText.text = imeUiState.rawSequence
+        digitText.visibility = if (imeUiState.rawSequence.isBlank()) View.GONE else View.VISIBLE
+        counterText.text = renderCounter()
+        counterText.visibility = if (hasCounter()) View.VISIBLE else View.GONE
         renderStreamBadge()
+
+        val panel = imeUiState.panelMode
+        panelTitleText.visibility = if (panel is PanelMode.None) View.GONE else View.VISIBLE
+        if (panel is PanelMode.Symbols) panelTitleText.text = getString(R.string.panel_symbols_title)
+        if (panel is PanelMode.Emoji) panelTitleText.text = getString(R.string.panel_emoji_title)
 
         val composing = imeUiState.composingText
         if (imeUiState.panelMode is PanelMode.None && shouldShowComposingText()) {
@@ -543,11 +686,13 @@ class LiteImeService : InputMethodService() {
             currentInputConnection?.finishComposingText()
         }
 
-        contentText.text = renderPrimaryLine()
+        val primaryLine = renderPrimaryLine()
+        contentText.text = primaryLine
+        contentText.visibility = if (shouldExpandBar()) View.VISIBLE else View.GONE
         hintText.text = renderHintLine()
     }
 
-    private fun renderPrimaryLine(): String {
+    private fun renderPrimaryLine(): CharSequence {
         val transcript = when (val state = imeUiState.streamingState) {
             is StreamingState.Listening -> state.partialTranscript
             is StreamingState.Finalizing -> state.transcriptHint
@@ -565,7 +710,10 @@ class LiteImeService : InputMethodService() {
         }
     }
 
-    private fun renderHintLine(): String = when (val state = imeUiState.streamingState) {
+    private fun renderHintLine(): String {
+        dictionaryError?.let { return getString(R.string.dictionary_error) }
+        if (dictionaryLoading) return getString(R.string.dictionary_loading)
+        return when (val state = imeUiState.streamingState) {
         is StreamingState.Connecting -> getString(R.string.streaming_status_connecting)
         is StreamingState.Listening -> getString(R.string.streaming_hint_live)
         is StreamingState.Finalizing -> getString(R.string.streaming_status_finalizing)
@@ -573,12 +721,19 @@ class LiteImeService : InputMethodService() {
 
         is StreamingState.Error -> state.message
         StreamingState.Idle -> {
-            if (imeUiState.panelMode is PanelMode.None) {
-                getString(R.string.panel_closed)
+            if (imeUiState.panelMode is PanelMode.None && imeUiState.rawSequence.isNotBlank()) {
+                if (imeUiState.suggestions.isEmpty()) {
+                    getString(R.string.no_match_hint)
+                } else {
+                    getString(R.string.candidate_hint)
+                }
+            } else if (imeUiState.panelMode is PanelMode.None) {
+                getString(R.string.idle_hint)
             } else {
-                getString(R.string.overlay_hint)
+                getString(R.string.panel_hint)
             }
         }
+    }
     }
 
     private fun renderStreamBadge() {
@@ -634,29 +789,93 @@ class LiteImeService : InputMethodService() {
         }
     }
 
-    private fun renderCandidates(): String {
-        if (imeUiState.suggestions.isEmpty()) return getString(R.string.candidates_empty)
-        return renderSelectionWindow(
-            items = imeUiState.suggestions.map { it.text },
-            selectedIndex = imeUiState.selectedSuggestionIndex,
-            maxVisibleItems = 4,
-        )
+    private fun renderCandidates(): CharSequence {
+        if (imeUiState.suggestions.isEmpty()) return imeUiState.rawSequence
+        val safeIndex = imeUiState.selectedSuggestionIndex.coerceIn(0, imeUiState.suggestions.lastIndex)
+        val start = (safeIndex - 1).coerceIn(0, (imeUiState.suggestions.size - 3).coerceAtLeast(0))
+        val end = min(imeUiState.suggestions.size, start + 3)
+        val builder = SpannableStringBuilder()
+        for (index in start until end) {
+            if (builder.isNotEmpty()) builder.append("   ")
+            val cellStart = builder.length
+            builder.append(imeUiState.suggestions[index].text)
+            if (index == safeIndex) applySelectedSpan(builder, cellStart, builder.length)
+        }
+        return builder
     }
 
-    private fun renderPanel(): String {
+    private fun renderPanel(): CharSequence {
         val panel = imeUiState.panelMode
-        if (panel is PanelMode.None) return getString(R.string.panel_closed)
-        return renderSelectionWindow(
-            items = panel.items.map { it.label },
-            selectedIndex = panel.selectedIndex,
-            maxVisibleItems = if (panel is PanelMode.Emoji) 6 else 8,
+        if (panel is PanelMode.None) return ""
+        val columns = 5
+        val rowsVisible = 2
+        val selectedRow = panel.selectedIndex / columns
+        val firstRow = (selectedRow / rowsVisible) * rowsVisible
+        val lastRow = min((panel.items.size + columns - 1) / columns, firstRow + rowsVisible)
+        val builder = SpannableStringBuilder()
+        for (row in firstRow until lastRow) {
+            for (column in 0 until columns) {
+                val index = row * columns + column
+                val label = panel.items.getOrNull(index)?.label ?: ""
+                val cell = " ${label.padEnd(3)} "
+                val cellStart = builder.length
+                builder.append(cell)
+                if (index == panel.selectedIndex) applySelectedSpan(builder, cellStart, builder.length)
+            }
+            if (row < lastRow - 1) builder.append('\n')
+        }
+        return builder
+    }
+
+    private fun renderCounter(): String = when {
+        imeUiState.panelMode !is PanelMode.None -> {
+            val panel = imeUiState.panelMode
+            getString(R.string.candidate_counter, panel.selectedIndex + 1, panel.items.size)
+        }
+        imeUiState.suggestions.isNotEmpty() -> getString(
+            R.string.candidate_counter,
+            imeUiState.selectedSuggestionIndex + 1,
+            imeUiState.suggestions.size,
+        )
+        else -> ""
+    }
+
+    private fun hasCounter(): Boolean =
+        imeUiState.panelMode !is PanelMode.None || imeUiState.suggestions.isNotEmpty()
+
+    private fun shouldExpandBar(): Boolean =
+        imeUiState.rawSequence.isNotBlank() ||
+            imeUiState.panelMode !is PanelMode.None ||
+            imeUiState.streamingState !is StreamingState.Idle ||
+            dictionaryLoading ||
+            dictionaryError != null
+
+    private fun applySelectedSpan(builder: SpannableStringBuilder, start: Int, end: Int) {
+        builder.setSpan(
+            BackgroundColorSpan(ContextCompat.getColor(this, R.color.liteime_ime_text)),
+            start,
+            end,
+            0,
+        )
+        builder.setSpan(
+            ForegroundColorSpan(ContextCompat.getColor(this, R.color.liteime_ime_bg)),
+            start,
+            end,
+            0,
         )
     }
 
-    private fun editorContext(): EditorContext =
-        EditorContext(
-            textBeforeCursor = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty(),
-        )
+    private fun editorContext(): EditorContext {
+        compositionContextBeforeCursor?.let { return EditorContext(it) }
+        val before = currentInputConnection?.getTextBeforeCursor(96, 0)?.toString().orEmpty()
+        val activeComposition = imeUiState.composingText
+        val stripped = if (activeComposition.isNotBlank() && before.endsWith(activeComposition)) {
+            before.dropLast(activeComposition.length)
+        } else {
+            before
+        }
+        return EditorContext(textBeforeCursor = stripped)
+    }
 
     private fun syncInputViewVisibility() {
         if (shouldShowInputViewForTarget()) {
@@ -683,6 +902,7 @@ class LiteImeService : InputMethodService() {
         }
         return isBoundKey(keyCode) ||
             isPanelNavigationKey(keyCode) ||
+            isCandidateNavigationKey(keyCode) ||
             (isNativeCommitKey(keyCode) && canHandleNativeCommit())
     }
 
@@ -712,13 +932,20 @@ class LiteImeService : InputMethodService() {
             keyCode == KeyEvent.KEYCODE_DPAD_DOWN
 
     private fun canHandleNativeCommit(): Boolean =
-        imeUiState.panelMode !is PanelMode.None || typingEngine.hasComposition()
+        imeUiState.panelMode !is PanelMode.None || typingEngine?.hasComposition() == true
 
     private fun isPanelNavigationKey(keyCode: Int): Boolean =
         imeUiState.panelMode !is PanelMode.None &&
             (keyCode == KeyCodes.DPAD_LEFT ||
                 keyCode == KeyCodes.DPAD_RIGHT ||
+                keyCode == KeyCodes.DPAD_UP ||
+                keyCode == KeyCodes.DPAD_DOWN ||
                 keyCode == KeyCodes.BACK)
+
+    private fun isCandidateNavigationKey(keyCode: Int): Boolean =
+        imeUiState.panelMode is PanelMode.None &&
+            typingEngine?.hasComposition() == true &&
+            isCursorNavigationKey(keyCode)
 
     private fun handleNativeCommitTrigger(trigger: HardwareTrigger): Boolean {
         if (trigger.gestureType != GestureType.PRESS || !isNativeCommitKey(trigger.keyCode)) {
@@ -738,40 +965,46 @@ class LiteImeService : InputMethodService() {
         }
 
         when (trigger.keyCode) {
-            KeyCodes.DPAD_LEFT -> shiftPanelSelection(-1)
-            KeyCodes.DPAD_RIGHT -> shiftPanelSelection(1)
+            KeyCodes.DPAD_LEFT -> shiftPanelSelection(deltaColumn = -1, deltaRow = 0)
+            KeyCodes.DPAD_RIGHT -> shiftPanelSelection(deltaColumn = 1, deltaRow = 0)
+            KeyCodes.DPAD_UP -> shiftPanelSelection(deltaColumn = 0, deltaRow = -1)
+            KeyCodes.DPAD_DOWN -> shiftPanelSelection(deltaColumn = 0, deltaRow = 1)
             KeyCodes.BACK -> closePanel()
             else -> return false
         }
         return true
     }
 
-    private fun renderSelectionWindow(
-        items: List<String>,
-        selectedIndex: Int,
-        maxVisibleItems: Int,
-    ): String {
-        if (items.isEmpty()) return ""
-        val safeIndex = selectedIndex.coerceIn(0, items.lastIndex)
-        val visibleCount = maxVisibleItems.coerceAtLeast(1)
-        val maxStart = (items.size - visibleCount).coerceAtLeast(0)
-        val start = (safeIndex - visibleCount / 2).coerceIn(0, maxStart)
-        val end = min(items.size, start + visibleCount)
-        val body = items.subList(start, end).mapIndexed { offset, item ->
-            if (start + offset == safeIndex) {
-                "[$item]"
-            } else {
-                item
+    private fun handleCandidateNavigation(trigger: HardwareTrigger): Boolean {
+        if (imeUiState.panelMode !is PanelMode.None ||
+            trigger.gestureType != GestureType.PRESS ||
+            typingEngine?.hasComposition() != true
+        ) return false
+
+        val engine = typingEngine ?: return false
+        return when (trigger.keyCode) {
+            KeyCodes.DPAD_LEFT,
+            KeyCodes.DPAD_UP,
+            -> {
+                renderSnapshot(engine.selectPreviousSuggestion(editorContext()))
+                true
             }
-        }.joinToString(" ")
-        val prefix = if (start > 0) "< " else ""
-        val suffix = if (end < items.size) " >" else ""
-        return "${safeIndex + 1}/${items.size} $prefix$body$suffix".trim()
+
+            KeyCodes.DPAD_RIGHT,
+            KeyCodes.DPAD_DOWN,
+            -> {
+                renderSnapshot(engine.selectNextSuggestion(editorContext()))
+                true
+            }
+
+            else -> false
+        }
     }
 
     private fun performBackspace() {
-        if (typingEngine.hasComposition()) {
-            renderSnapshot(typingEngine.onBackspace(editorContext()))
+        val engine = typingEngine
+        if (engine?.hasComposition() == true) {
+            renderSnapshot(engine.onBackspace(editorContext()))
         } else {
             currentInputConnection?.finishComposingText()
             currentInputConnection?.deleteSurroundingText(1, 0)
@@ -805,14 +1038,16 @@ class LiteImeService : InputMethodService() {
     }
 
     private fun finishActiveComposition(): Boolean {
-        if (!typingEngine.hasComposition()) {
+        val engine = typingEngine
+        if (engine?.hasComposition() != true) {
             currentInputConnection?.finishComposingText()
             return false
         }
         currentInputConnection?.finishComposingText()
-        typingEngine.clear()
+        engine.clear()
+        compositionContextBeforeCursor = null
         punctuationCycler.reset()
-        renderSnapshot(typingEngine.snapshot(editorContext()))
+        renderSnapshot(engine.snapshot(editorContext()))
         return true
     }
 
@@ -871,3 +1106,4 @@ class LiteImeService : InputMethodService() {
         else -> null
     }
 }
+

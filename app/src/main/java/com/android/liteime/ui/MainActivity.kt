@@ -1,6 +1,7 @@
 package com.android.liteime.ui
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -12,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.android.liteime.LiteImeApp
 import com.android.liteime.R
+import com.android.liteime.ime.LiteImeService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +26,9 @@ class MainActivity : AppCompatActivity() {
     private var versionTapCount = 0
 
     private lateinit var advancedButton: Button
+    private lateinit var imeEnabledStatusView: TextView
+    private lateinit var imeSelectedStatusView: TextView
+    private lateinit var advancedUnlockStatusView: TextView
     private lateinit var permissionStatusView: TextView
     private lateinit var versionView: TextView
 
@@ -40,6 +45,9 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         advancedButton = findViewById(R.id.advancedButton)
+        imeEnabledStatusView = findViewById(R.id.imeEnabledStatus)
+        imeSelectedStatusView = findViewById(R.id.imeSelectedStatus)
+        advancedUnlockStatusView = findViewById(R.id.advancedUnlockStatus)
         permissionStatusView = findViewById(R.id.permissionStatus)
         versionView = findViewById(R.id.versionView)
 
@@ -72,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         syncMicrophonePermissionStatus()
+        syncInputMethodStatus()
         scope.launch {
             bindAdvancedVisibility()
         }
@@ -80,6 +89,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         syncMicrophonePermissionStatus()
+        syncInputMethodStatus()
+        scope.launch { bindAdvancedVisibility() }
     }
 
     override fun onDestroy() {
@@ -91,6 +102,9 @@ class MainActivity : AppCompatActivity() {
         val unlocked = appContainer.settingsRepository.isAdvancedUnlocked()
         advancedButton.isEnabled = unlocked
         advancedButton.alpha = if (unlocked) 1f else 0.4f
+        advancedUnlockStatusView.text = getString(
+            if (unlocked) R.string.main_deepgram_unlocked else R.string.main_deepgram_locked,
+        )
     }
 
     private fun syncMicrophonePermissionStatus() {
@@ -106,4 +120,29 @@ class MainActivity : AppCompatActivity() {
             this,
             Manifest.permission.RECORD_AUDIO,
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun syncInputMethodStatus() {
+        val component = ComponentName(this, LiteImeService::class.java)
+        val identifiers = setOf(
+            component.flattenToString(),
+            component.flattenToShortString(),
+        )
+        val enabledMethods = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_INPUT_METHODS,
+        ).orEmpty().split(':').filter { it.isNotBlank() }
+        val enabled = enabledMethods.any { it in identifiers }
+        val selectedId = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.DEFAULT_INPUT_METHOD,
+        )
+        val selected = selectedId != null && selectedId in identifiers
+        imeEnabledStatusView.text = getString(
+            if (enabled) R.string.main_ime_enabled else R.string.main_ime_disabled,
+        )
+        imeSelectedStatusView.text = getString(
+            if (selected) R.string.main_ime_selected else R.string.main_ime_not_selected,
+        )
+    }
 }
+

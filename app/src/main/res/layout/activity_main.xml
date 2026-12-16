@@ -75,6 +75,27 @@
                 android:textColor="@color/liteime_text_muted"
                 android:textSize="@dimen/liteime_body_text_size" />
 
+            <TextView
+                android:id="@+id/imeEnabledStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:background="@drawable/bg_card_subtle"
+                android:paddingLeft="@dimen/liteime_status_padding_horizontal"
+                android:paddingTop="@dimen/liteime_status_padding_vertical"
+                android:paddingRight="@dimen/liteime_status_padding_horizontal"
+                android:paddingBottom="@dimen/liteime_status_padding_vertical"
+                android:textColor="@color/liteime_text_muted"
+                android:textSize="@dimen/liteime_meta_text_size" />
+
+            <TextView
+                android:id="@+id/imeSelectedStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:textColor="@color/liteime_text_muted"
+                android:textSize="@dimen/liteime_meta_text_size" />
+
             <Button
                 android:id="@+id/openImeSettingsButton"
                 style="@style/LiteImeButtonPrimary"
@@ -163,6 +184,14 @@
                 android:text="@string/main_advanced" />
 
             <TextView
+                android:id="@+id/advancedUnlockStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:textColor="@color/liteime_text_muted"
+                android:textSize="@dimen/liteime_meta_text_size" />
+
+            <TextView
                 android:id="@+id/versionView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -179,3 +208,4 @@
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
+

@@ -8,11 +8,17 @@
     <string name="main_tools_body">Test typing, tune hardware keys, and load dictation settings while keeping D-pad use intact.</string>
     <string name="main_open_ime_settings">Enable LiteIME</string>
     <string name="main_show_picker">Choose active keyboard</string>
+    <string name="main_ime_enabled">✓ LiteIME is enabled</string>
+    <string name="main_ime_disabled">✗ LiteIME is not enabled</string>
+    <string name="main_ime_selected">✓ LiteIME is the selected keyboard</string>
+    <string name="main_ime_not_selected">✗ LiteIME is not the selected keyboard</string>
     <string name="main_keybindings">Edit hardware bindings</string>
     <string name="main_debug">Open typing test</string>
     <string name="main_request_mic">Grant microphone access</string>
     <string name="main_advanced">Deepgram settings</string>
-    <string name="main_version_hint">Version 0.1.0. Press 7x to unlock Deepgram settings.</string>
+    <string name="main_version_hint">Version 0.1.0. Tap here 7 times to unlock Deepgram settings.</string>
+    <string name="main_deepgram_locked">Deepgram settings are locked. Tap the version label 7 times to unlock.</string>
+    <string name="main_deepgram_unlocked">Deepgram settings unlocked.</string>
     <string name="permission_status_default">Microphone access is only needed for hold-to-talk dictation.</string>
     <string name="permission_microphone_granted">Microphone permission granted.</string>
     <string name="permission_microphone_denied">Microphone permission denied.</string>
@@ -40,13 +46,39 @@
     <string name="binding_conflict_message">%1$s is already using that key/gesture.</string>
     <string name="binding_replace">Replace</string>
     <string name="binding_choose_gesture">Choose gesture for %1$s</string>
+    <string name="binding_action_insert_space">Insert space</string>
+    <string name="binding_action_insert_newline">Insert new line</string>
+    <string name="binding_action_quick_punctuation">Quick punctuation</string>
+    <string name="binding_action_open_symbols">Open symbols</string>
+    <string name="binding_action_open_emoji">Open emoji</string>
+    <string name="binding_action_change_mode">Change mode</string>
+    <string name="binding_action_hold_to_dictate">Hold to dictate</string>
+    <string name="binding_action_next_candidate">Next candidate</string>
+    <string name="binding_action_previous_candidate">Previous candidate</string>
+    <string name="binding_action_commit_candidate">Commit candidate</string>
+    <string name="binding_action_move_cursor_left">Move cursor left</string>
+    <string name="binding_action_move_cursor_right">Move cursor right</string>
+    <string name="binding_action_backspace">Backspace</string>
+    <string name="binding_action_dismiss_overlay">Close panel</string>
+    <string name="binding_gesture_press">Press</string>
+    <string name="binding_gesture_long_press">Long press</string>
+    <string name="binding_gesture_double_press">Double press</string>
+    <string name="binding_gesture_hold_release">Hold, then release</string>
 
     <string name="debug_title">Typing test</string>
-    <string name="debug_intro">Focus the field, switch to LiteIME, and test keypad typing.</string>
+    <string name="debug_intro">Keep this field focused, choose LiteIME, then type with the hardware keypad.</string>
     <string name="debug_hint">Type here with LiteIME</string>
     <string name="debug_show_picker">Show input method picker</string>
 
-    <string name="mode_format">Mode %1$s</string>
+    <string name="dictionary_loading">Loading dictionary…</string>
+    <string name="dictionary_error">Dictionary unavailable; digits still work.</string>
+    <string name="idle_hint">2–9 type · 0 space · OK commits</string>
+    <string name="candidate_hint">◀/▶ choose · OK commits</string>
+    <string name="no_match_hint">No match · OK commits digits</string>
+    <string name="panel_hint">D-pad moves · OK inserts · Back closes</string>
+    <string name="candidate_counter">%1$d/%2$d</string>
+    <string name="panel_symbols_title">Symbols</string>
+    <string name="panel_emoji_title">Emoji</string>
     <string name="streaming_channel_name">LiteIME listening</string>
     <string name="streaming_channel_description">Shown while LiteIME is actively streaming microphone audio.</string>
     <string name="streaming_notification_active_title">LiteIME microphone live</string>
@@ -60,7 +92,5 @@
     <string name="streaming_badge_finalizing">FINALIZING</string>
     <string name="streaming_badge_ready">READY</string>
     <string name="streaming_badge_error">MIC ERROR</string>
-    <string name="candidates_empty">2-9 type. OK commits. 0 space. Hold # to talk.</string>
-    <string name="panel_closed">* symbols. Hold * emoji. # mode. Long-press remaps supported.</string>
-    <string name="overlay_hint">L or R moves. OK or Enter picks. Back closes.</string>
 </resources>
+

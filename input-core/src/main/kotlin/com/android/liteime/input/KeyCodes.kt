@@ -17,6 +17,8 @@ object KeyCodes {
     const val KEY_9 = 16
     const val STAR = 17
     const val POUND = 18
+    const val DPAD_UP = 19
+    const val DPAD_DOWN = 20
     const val DPAD_LEFT = 21
     const val DPAD_RIGHT = 22
     const val DPAD_CENTER = 23
@@ -26,3 +28,4 @@ object KeyCodes {
     const val DEL = 67
     const val NUMPAD_ENTER = 160
 }
+

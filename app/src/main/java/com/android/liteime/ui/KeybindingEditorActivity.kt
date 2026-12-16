@@ -44,6 +44,7 @@ class KeybindingEditorActivity : AppCompatActivity() {
         findViewById<RecyclerView>(R.id.keybindingList).apply {
             layoutManager = LinearLayoutManager(this@KeybindingEditorActivity)
             adapter = this@KeybindingEditorActivity.adapter
+            requestFocus()
         }
 
         findViewById<android.widget.Button>(R.id.restoreDefaultsButton).setOnClickListener {
@@ -76,19 +77,22 @@ class KeybindingEditorActivity : AppCompatActivity() {
     }
 
     private fun showGestureChooser(action: ImeAction) {
-        val labels = arrayOf("Press", "Long press", "Double press", "Hold release")
         val values = arrayOf(
             GestureType.PRESS,
             GestureType.LONG_PRESS,
             GestureType.DOUBLE_PRESS,
             GestureType.HOLD_RELEASE,
         )
+        val labels = values.map { KeyBindingLabels.gestureLabel(this, it) }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle(getString(R.string.binding_choose_gesture, action.name.replace('_', ' ')))
+            .setTitle(getString(R.string.binding_choose_gesture, KeyBindingLabels.actionLabel(this, action)))
             .setItems(labels) { _, which ->
                 pendingAction = action
                 pendingGesture = values[which]
-                statusText.text = getString(R.string.binding_waiting_for_key, action.name.replace('_', ' '))
+                statusText.text = getString(
+                    R.string.binding_waiting_for_key,
+                    KeyBindingLabels.actionLabel(this, action),
+                )
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -103,7 +107,7 @@ class KeybindingEditorActivity : AppCompatActivity() {
                 .setMessage(
                     getString(
                         R.string.binding_conflict_message,
-                        conflict.action.name.replace('_', ' '),
+                        KeyBindingLabels.actionLabel(this, conflict.action),
                     ),
                 )
                 .setPositiveButton(R.string.binding_replace) { _, _ ->
@@ -160,3 +164,4 @@ class KeybindingEditorActivity : AppCompatActivity() {
         }
     }
 }
+

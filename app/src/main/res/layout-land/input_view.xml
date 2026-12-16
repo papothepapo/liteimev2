@@ -21,14 +21,39 @@
 
             <TextView
                 android:id="@+id/modeText"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:background="@drawable/bg_badge"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textColor="@color/liteime_ime_text"
+                android:paddingHorizontal="@dimen/liteime_ime_chip_padding_horizontal"
+                android:paddingVertical="@dimen/liteime_ime_chip_padding_vertical"
+                android:textColor="@color/liteime_teal_dark"
                 android:textSize="@dimen/liteime_ime_mode_text_size"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/digitText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="@dimen/liteime_ime_section_spacing"
+                android:ellipsize="start"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/liteime_ime_muted"
+                android:textSize="@dimen/liteime_ime_label_text_size" />
+
+            <TextView
+                android:id="@+id/counterText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/liteime_ime_section_spacing"
+                android:includeFontPadding="false"
+                android:textColor="@color/liteime_ime_muted"
+                android:textSize="@dimen/liteime_ime_label_text_size"
                 android:textStyle="bold" />
 
             <TextView
@@ -44,6 +69,17 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/panelTitleText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/liteime_ime_section_spacing"
+            android:includeFontPadding="false"
+            android:textColor="@color/liteime_ime_text"
+            android:textSize="@dimen/liteime_ime_label_text_size"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/contentText"
@@ -67,3 +103,4 @@
             android:textSize="@dimen/liteime_ime_status_text_size" />
     </LinearLayout>
 </LinearLayout>
+
