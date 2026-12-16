@@ -123,16 +123,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncInputMethodStatus() {
         val component = ComponentName(this, LiteImeService::class.java)
-        val enabledMethods = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_INPUT_METHODS,
-        ).orEmpty().split(':').filter { it.isNotBlank() }
-        val enabled = enabledMethods.any { ComponentName.unflattenFromString(it) == component }
+        val enabled = getSystemService(InputMethodManager::class.java)
+            ?.enabledInputMethodList
+            ?.any { it.component == component } == true
         val selectedId = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.DEFAULT_INPUT_METHOD,
         )
-        val selected = selectedId?.let { ComponentName.unflattenFromString(it) } == component
+        val selected = selectedId
+            ?.substringBefore(';')
+            ?.let { ComponentName.unflattenFromString(it) } == component
         imeEnabledStatusView.text = getString(
             if (enabled) R.string.main_ime_enabled else R.string.main_ime_disabled,
         )

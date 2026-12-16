@@ -161,10 +161,14 @@ class LiteImeService : InputMethodService() {
         startLexiconLoad()
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    private fun cancelEmojiPanelLoad() {
         emojiPanelJob?.cancel()
         emojiPanelJob = null
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        cancelEmojiPanelLoad()
         backspaceRepeater.stop()
         dictationController.close()
         notificationHelper.stop()
@@ -233,8 +237,7 @@ class LiteImeService : InputMethodService() {
 
     override fun onStartInput(attribute: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        emojiPanelJob?.cancel()
-        emojiPanelJob = null
+        cancelEmojiPanelLoad()
         dictationController.cancelIfNeeded()
         recognizer.clear()
         backspaceRepeater.stop()
@@ -259,15 +262,13 @@ class LiteImeService : InputMethodService() {
     }
 
     override fun onFinishInput() {
-        emojiPanelJob?.cancel()
-        emojiPanelJob = null
+        cancelEmojiPanelLoad()
         dictationController.cancelIfNeeded()
         super.onFinishInput()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        emojiPanelJob?.cancel()
-        emojiPanelJob = null
+        cancelEmojiPanelLoad()
         dictationController.cancelIfNeeded()
         super.onFinishInputView(finishingInput)
     }
@@ -595,15 +596,14 @@ class LiteImeService : InputMethodService() {
 
     private fun openSymbolsPanel() {
         commitCompositionIfPresent()
-        emojiPanelJob?.cancel()
-        emojiPanelJob = null
+        cancelEmojiPanelLoad()
         imeUiState = imeUiState.copy(panelMode = PanelMode.Symbols(EmojiCatalog.symbols))
         render()
     }
 
     private fun openEmojiPanel() {
         commitCompositionIfPresent()
-        emojiPanelJob?.cancel()
+        cancelEmojiPanelLoad()
         emojiPanelJob = serviceScope.launch {
             val recent = try {
                 withContext(Dispatchers.IO) {
@@ -658,15 +658,13 @@ class LiteImeService : InputMethodService() {
                 }
             }
         }
-        emojiPanelJob?.cancel()
-        emojiPanelJob = null
+        cancelEmojiPanelLoad()
         imeUiState = imeUiState.copy(panelMode = PanelMode.None)
         render()
     }
 
     private fun closePanel() {
-        emojiPanelJob?.cancel()
-        emojiPanelJob = null
+        cancelEmojiPanelLoad()
         imeUiState = imeUiState.copy(panelMode = PanelMode.None)
         render()
     }
@@ -1070,6 +1068,9 @@ class LiteImeService : InputMethodService() {
         if (engine == null) {
             if (pendingDigits.isNotEmpty()) {
                 pendingDigits.deleteCharAt(pendingDigits.lastIndex)
+                if (pendingDigits.isEmpty()) {
+                    currentInputConnection?.setComposingText("", 1)
+                }
                 imeUiState = imeUiState.copy(
                     composingText = pendingDigits.toString(),
                     rawSequence = pendingDigits.toString(),
@@ -1082,7 +1083,11 @@ class LiteImeService : InputMethodService() {
             return
         }
         if (engine.hasComposition()) {
-            renderSnapshot(engine.onBackspace(editorContext()))
+            val snapshot = engine.onBackspace(editorContext())
+            if (snapshot.rawSequence.isBlank()) {
+                currentInputConnection?.setComposingText("", 1)
+            }
+            renderSnapshot(snapshot)
         } else {
             currentInputConnection?.finishComposingText()
             currentInputConnection?.deleteSurroundingText(1, 0)
