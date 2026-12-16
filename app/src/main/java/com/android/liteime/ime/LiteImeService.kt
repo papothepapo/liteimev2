@@ -8,10 +8,13 @@ import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.android.liteime.LiteImeApp
@@ -33,12 +36,15 @@ import com.android.liteime.typing.InputMode
 import com.android.liteime.typing.QuickPunctuationCycler
 import com.android.liteime.typing.T9TypingEngine
 import com.android.liteime.typing.WeightedLexiconRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 
 class LiteImeService : InputMethodService() {
@@ -57,12 +63,14 @@ class LiteImeService : InputMethodService() {
     private lateinit var streamBadgeText: TextView
     private lateinit var panelTitleText: TextView
     private lateinit var contentText: TextView
+    private lateinit var panelGrid: LinearLayout
     private lateinit var hintText: TextView
     private var inputView: View? = null
 
     private var imeUiState = ImeUiState()
     private var dictionaryLoading = true
-    private var dictionaryError: String? = null
+    private var dictionaryError = false
+    private var emojiPanelJob: Job? = null
     private val pendingDigits = StringBuilder()
     private var compositionContextBeforeCursor: String? = null
     private var activeKeymap: KeymapProfile = DefaultKeymaps.factoryDefault()
@@ -155,6 +163,8 @@ class LiteImeService : InputMethodService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        emojiPanelJob?.cancel()
+        emojiPanelJob = null
         backspaceRepeater.stop()
         dictationController.close()
         notificationHelper.stop()
@@ -164,29 +174,31 @@ class LiteImeService : InputMethodService() {
 
     private fun startLexiconLoad() {
         serviceScope.launch {
-            try {
-                val repository = appContainer.loadLexiconRepository().await()
-                typingEngine = T9TypingEngine(repository)
-                dictionaryError = null
+            val repository = try {
+                appContainer.loadLexiconRepository()
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 Log.e(TAG, "Dictionary initialization failed", error)
-                typingEngine = T9TypingEngine(
+                null
+            }
+
+            val engine = if (repository != null) {
+                dictionaryError = false
+                T9TypingEngine(repository)
+            } else {
+                dictionaryError = true
+                T9TypingEngine(
                     WeightedLexiconRepository(
                         baseEntries = emptyList(),
                         seedTerms = emptySet(),
                     ),
                 )
-                dictionaryError = error.message ?: getString(R.string.dictionary_error)
-            } finally {
-                dictionaryLoading = false
-                replayPendingDigits()
-                val engine = typingEngine
-                if (engine == null) {
-                    render()
-                } else {
-                    renderSnapshot(engine.snapshot(editorContext()))
-                }
             }
+            typingEngine = engine
+            dictionaryLoading = false
+            replayPendingDigits()
+            renderSnapshot(engine.snapshot(editorContext()))
         }
     }
 
@@ -213,6 +225,7 @@ class LiteImeService : InputMethodService() {
         streamBadgeText = view.findViewById(R.id.streamBadgeText)
         panelTitleText = view.findViewById(R.id.panelTitleText)
         contentText = view.findViewById(R.id.contentText)
+        panelGrid = view.findViewById(R.id.panelGrid)
         hintText = view.findViewById(R.id.hintText)
         render()
         return view
@@ -220,6 +233,8 @@ class LiteImeService : InputMethodService() {
 
     override fun onStartInput(attribute: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        emojiPanelJob?.cancel()
+        emojiPanelJob = null
         dictationController.cancelIfNeeded()
         recognizer.clear()
         backspaceRepeater.stop()
@@ -244,11 +259,15 @@ class LiteImeService : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        emojiPanelJob?.cancel()
+        emojiPanelJob = null
         dictationController.cancelIfNeeded()
         super.onFinishInput()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        emojiPanelJob?.cancel()
+        emojiPanelJob = null
         dictationController.cancelIfNeeded()
         super.onFinishInputView(finishingInput)
     }
@@ -296,7 +315,7 @@ class LiteImeService : InputMethodService() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         dispatchPendingPresses(event.eventTime)
         maybeTrackVolumeKey(keyCode)
-        if (handlePanelConsumedKey(keyCode)) {
+        if (shouldConsumePanelKey(keyCode)) {
             return true
         }
         if (handleDialerStyleKey(keyCode)) {
@@ -335,7 +354,7 @@ class LiteImeService : InputMethodService() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         dispatchPendingPresses(event.eventTime)
         maybeTrackVolumeKey(keyCode)
-        if (shouldSkipKeyUpForPanelKey(keyCode) ||
+        if (shouldConsumePanelKey(keyCode) ||
             shouldSkipKeyUpForImmediateDigit(keyCode) ||
             shouldSkipKeyUpForDialerStyleKey(keyCode)
         ) {
@@ -431,11 +450,10 @@ class LiteImeService : InputMethodService() {
         }
     }
 
-    private fun handlePanelConsumedKey(keyCode: Int): Boolean =
-        imeUiState.panelMode !is PanelMode.None && keyCode.isPanelConsumedKey()
-
-    private fun shouldSkipKeyUpForPanelKey(keyCode: Int): Boolean =
-        imeUiState.panelMode !is PanelMode.None && keyCode.isPanelConsumedKey()
+    private fun shouldConsumePanelKey(keyCode: Int): Boolean =
+        imeUiState.panelMode !is PanelMode.None &&
+            keyCode.isPanelConsumedKey() &&
+            !isBoundKey(keyCode)
 
     private fun Int.isPanelConsumedKey(): Boolean =
         this in KeyCodes.KEY_0..KeyCodes.KEY_9 || this == KeyCodes.STAR || this == KeyCodes.POUND
@@ -577,18 +595,28 @@ class LiteImeService : InputMethodService() {
 
     private fun openSymbolsPanel() {
         commitCompositionIfPresent()
+        emojiPanelJob?.cancel()
+        emojiPanelJob = null
         imeUiState = imeUiState.copy(panelMode = PanelMode.Symbols(EmojiCatalog.symbols))
         render()
     }
 
     private fun openEmojiPanel() {
         commitCompositionIfPresent()
-        serviceScope.launch(Dispatchers.IO) {
-            val recent = emojiRecentRepository.recent(limit = 30)
-            launch(Dispatchers.Main) {
-                imeUiState = imeUiState.copy(panelMode = PanelMode.Emoji(EmojiCatalog.emojiPanel(recent)))
-                render()
+        emojiPanelJob?.cancel()
+        emojiPanelJob = serviceScope.launch {
+            val recent = try {
+                withContext(Dispatchers.IO) {
+                    emojiRecentRepository.recent(limit = 30)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to load recent emoji", error)
+                emptyList()
             }
+            imeUiState = imeUiState.copy(panelMode = PanelMode.Emoji(EmojiCatalog.emojiPanel(recent)))
+            render()
         }
     }
 
@@ -621,14 +649,24 @@ class LiteImeService : InputMethodService() {
         currentInputConnection?.commitText(item.value, 1)
         if (panel is PanelMode.Emoji) {
             serviceScope.launch(Dispatchers.IO) {
-                emojiRecentRepository.record(item.value, System.currentTimeMillis())
+                try {
+                    emojiRecentRepository.record(item.value, System.currentTimeMillis())
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.e(TAG, "Unable to record recent emoji", error)
+                }
             }
         }
+        emojiPanelJob?.cancel()
+        emojiPanelJob = null
         imeUiState = imeUiState.copy(panelMode = PanelMode.None)
         render()
     }
 
     private fun closePanel() {
+        emojiPanelJob?.cancel()
+        emojiPanelJob = null
         imeUiState = imeUiState.copy(panelMode = PanelMode.None)
         render()
     }
@@ -685,32 +723,38 @@ class LiteImeService : InputMethodService() {
             currentInputConnection?.finishComposingText()
         }
 
-        val primaryLine = renderPrimaryLine()
-        contentText.text = primaryLine
-        contentText.visibility = if (shouldExpandBar()) View.VISIBLE else View.GONE
+        val transcript = streamingTranscript()
+        when {
+            transcript.isNotBlank() -> {
+                panelGrid.visibility = View.GONE
+                contentText.text = transcript
+                contentText.visibility = View.VISIBLE
+            }
+
+            panel !is PanelMode.None -> {
+                contentText.visibility = View.GONE
+                panelGrid.visibility = View.VISIBLE
+                renderPanelGrid(panel)
+            }
+
+            else -> {
+                panelGrid.visibility = View.GONE
+                contentText.text = renderCandidates()
+                contentText.visibility = if (shouldExpandBar()) View.VISIBLE else View.GONE
+            }
+        }
         hintText.text = renderHintLine()
     }
 
-    private fun renderPrimaryLine(): CharSequence {
-        val transcript = when (val state = imeUiState.streamingState) {
-            is StreamingState.Listening -> state.partialTranscript
-            is StreamingState.Finalizing -> state.transcriptHint
-            is StreamingState.FinalTranscript -> state.transcript
-            else -> ""
-        }.trim()
-        if (transcript.isNotBlank()) {
-            return transcript
-        }
-
-        return if (imeUiState.panelMode is PanelMode.None) {
-            renderCandidates()
-        } else {
-            renderPanel()
-        }
-    }
+    private fun streamingTranscript(): String = when (val state = imeUiState.streamingState) {
+        is StreamingState.Listening -> state.partialTranscript
+        is StreamingState.Finalizing -> state.transcriptHint
+        is StreamingState.FinalTranscript -> state.transcript
+        else -> ""
+    }.trim()
 
     private fun renderHintLine(): String {
-        dictionaryError?.let { return getString(R.string.dictionary_error) }
+        if (dictionaryError) return getString(R.string.dictionary_error)
         if (dictionaryLoading) return getString(R.string.dictionary_loading)
         return when (val state = imeUiState.streamingState) {
         is StreamingState.Connecting -> getString(R.string.streaming_status_connecting)
@@ -803,27 +847,51 @@ class LiteImeService : InputMethodService() {
         return builder
     }
 
-    private fun renderPanel(): CharSequence {
-        val panel = imeUiState.panelMode
-        if (panel is PanelMode.None) return ""
+    private fun renderPanelGrid(panel: PanelMode) {
+        panelGrid.removeAllViews()
         val columns = 5
         val rowsVisible = 2
-        val selectedRow = panel.selectedIndex / columns
+        val selectedIndex = panel.selectedIndex.coerceIn(0, panel.items.lastIndex.coerceAtLeast(0))
+        val selectedRow = selectedIndex / columns
         val firstRow = (selectedRow / rowsVisible) * rowsVisible
-        val lastRow = min((panel.items.size + columns - 1) / columns, firstRow + rowsVisible)
-        val builder = SpannableStringBuilder()
+        val totalRows = (panel.items.size + columns - 1) / columns
+        val lastRow = min(totalRows, firstRow + rowsVisible)
+        val selectedBackground = ContextCompat.getColor(this, R.color.liteime_ime_text)
+        val selectedTextColor = ContextCompat.getColor(this, R.color.liteime_ime_bg)
+        val normalTextColor = contentText.currentTextColor
+        val cellPadding = resources.getDimensionPixelSize(R.dimen.liteime_ime_section_spacing)
         for (row in firstRow until lastRow) {
+            val rowView = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                )
+            }
             for (column in 0 until columns) {
                 val index = row * columns + column
-                val label = panel.items.getOrNull(index)?.label ?: ""
-                val cell = " ${label.padEnd(3)} "
-                val cellStart = builder.length
-                builder.append(cell)
-                if (index == panel.selectedIndex) applySelectedSpan(builder, cellStart, builder.length)
+                val item = panel.items.getOrNull(index)
+                val selected = index == selectedIndex
+                val cell = TextView(this).apply {
+                    text = item?.label.orEmpty()
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, contentText.textSize)
+                    setTextColor(if (selected) selectedTextColor else normalTextColor)
+                    typeface = contentText.typeface
+                    if (selected) {
+                        setBackgroundColor(selectedBackground)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1f,
+                    )
+                    setPadding(cellPadding, cellPadding, cellPadding, cellPadding)
+                }
+                rowView.addView(cell)
             }
-            if (row < lastRow - 1) builder.append('\n')
+            panelGrid.addView(rowView)
         }
-        return builder
     }
 
     private fun renderCounter(): String = when {
@@ -847,7 +915,7 @@ class LiteImeService : InputMethodService() {
             imeUiState.panelMode !is PanelMode.None ||
             imeUiState.streamingState !is StreamingState.Idle ||
             dictionaryLoading ||
-            dictionaryError != null
+            dictionaryError
 
     private fun applySelectedSpan(builder: SpannableStringBuilder, start: Int, end: Int) {
         builder.setSpan(
@@ -883,9 +951,6 @@ class LiteImeService : InputMethodService() {
             requestHideSelf(0)
         }
     }
-
-    private fun shouldRenderPreviewBar(): Boolean =
-        hasPreviewableTextTarget() && imeUiState.shouldShowPreviewBar()
 
     private fun maybeTrackVolumeKey(keyCode: Int) {
         if (keyCode == KeyCodes.VOLUME_UP || keyCode == KeyCodes.VOLUME_DOWN) {
@@ -1002,7 +1067,21 @@ class LiteImeService : InputMethodService() {
 
     private fun performBackspace() {
         val engine = typingEngine
-        if (engine?.hasComposition() == true) {
+        if (engine == null) {
+            if (pendingDigits.isNotEmpty()) {
+                pendingDigits.deleteCharAt(pendingDigits.lastIndex)
+                imeUiState = imeUiState.copy(
+                    composingText = pendingDigits.toString(),
+                    rawSequence = pendingDigits.toString(),
+                )
+                render()
+                return
+            }
+            currentInputConnection?.finishComposingText()
+            currentInputConnection?.deleteSurroundingText(1, 0)
+            return
+        }
+        if (engine.hasComposition()) {
             renderSnapshot(engine.onBackspace(editorContext()))
         } else {
             currentInputConnection?.finishComposingText()
@@ -1038,7 +1117,19 @@ class LiteImeService : InputMethodService() {
 
     private fun finishActiveComposition(): Boolean {
         val engine = typingEngine
-        if (engine?.hasComposition() != true) {
+        if (engine == null) {
+            if (pendingDigits.isNotEmpty()) {
+                currentInputConnection?.finishComposingText()
+                pendingDigits.clear()
+                compositionContextBeforeCursor = null
+                imeUiState = imeUiState.copy(composingText = "", rawSequence = "")
+                render()
+                return true
+            }
+            currentInputConnection?.finishComposingText()
+            return false
+        }
+        if (!engine.hasComposition()) {
             currentInputConnection?.finishComposingText()
             return false
         }
@@ -1105,4 +1196,3 @@ class LiteImeService : InputMethodService() {
         else -> null
     }
 }
-

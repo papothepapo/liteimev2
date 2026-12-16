@@ -106,4 +106,3 @@ class T9TypingEngineTest {
         assertEquals("23", snapshot.composingText)
     }
 }
-

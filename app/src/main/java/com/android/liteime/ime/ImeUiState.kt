@@ -12,7 +12,4 @@ data class ImeUiState(
     val selectedSuggestionIndex: Int = 0,
     val panelMode: PanelMode = PanelMode.None,
     val streamingState: StreamingState = StreamingState.Idle,
-) {
-    fun shouldShowPreviewBar(): Boolean = true
-}
-
+)

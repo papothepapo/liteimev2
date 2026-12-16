@@ -2,7 +2,6 @@ package com.android.liteime.ui
 
 import android.os.Bundle
 import android.view.inputmethod.InputMethodManager
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
@@ -14,8 +13,6 @@ class DebugComposeActivity : AppCompatActivity() {
         setContentView(R.layout.activity_debug_compose)
 
         val input = findViewById<EditText>(R.id.debugEditText)
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        input.showSoftInputOnFocus = false
         input.requestFocus()
 
         findViewById<Button>(R.id.showKeyboardButton).setOnClickListener {
@@ -28,5 +25,3 @@ class DebugComposeActivity : AppCompatActivity() {
         findViewById<EditText>(R.id.debugEditText).requestFocus()
     }
 }
-
-

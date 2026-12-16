@@ -12,6 +12,8 @@ object SupportedKeys {
             KeyCodes.SOFT_LEFT,
             KeyCodes.SOFT_RIGHT,
             KeyCodes.BACK,
+            KeyCodes.DPAD_UP,
+            KeyCodes.DPAD_DOWN,
             KeyCodes.DPAD_LEFT,
             KeyCodes.DPAD_RIGHT,
             KeyCodes.DPAD_CENTER,

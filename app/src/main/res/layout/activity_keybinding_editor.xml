@@ -63,4 +63,3 @@
         android:focusableInTouchMode="true"
         android:paddingBottom="8dp" />
 </LinearLayout>
-

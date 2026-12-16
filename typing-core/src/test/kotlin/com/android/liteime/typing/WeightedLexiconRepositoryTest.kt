@@ -96,5 +96,106 @@ class WeightedLexiconRepositoryTest {
 
         assertFalse(repository.suggestionsForSequence("2345").any { it.isLearned })
     }
-}
 
+    @Test
+    fun obscureExactWordDoesNotBeatCommonLongerCompletion() {
+        val repository = WeightedLexiconRepository(
+            baseEntries = listOf(
+                LexiconEntry("vine", "8463", 8),
+                LexiconEntry("times", "84637", 243),
+            ),
+            seedTerms = emptySet(),
+        )
+
+        val suggestions = repository.suggestionsForSequence(
+            sequence = "8463",
+            context = EditorContext(textBeforeCursor = "the "),
+            limit = 2,
+        )
+
+        assertEquals(listOf("times", "vine"), suggestions.map { it.text })
+    }
+
+    @Test
+    fun absentSeedTermDoesNotOutrankMoreCommonWord() {
+        val repository = WeightedLexiconRepository(
+            baseEntries = listOf(LexiconEntry("well", "9355", 1_562)),
+            seedTerms = setOf("we'll"),
+        )
+
+        val suggestions = repository.suggestionsForSequence(
+            sequence = "9355",
+            context = EditorContext(textBeforeCursor = "all "),
+            limit = 2,
+        )
+
+        assertEquals("well", suggestions.first().text)
+        assertTrue(suggestions.any { it.text.equals("we'll", ignoreCase = true) })
+    }
+
+    @Test
+    fun newlineStartsNewSentenceAndIsPartOfCacheKey() {
+        val repository = WeightedLexiconRepository(
+            baseEntries = listOf(LexiconEntry("hello", "43556", 100)),
+            seedTerms = emptySet(),
+        )
+
+        assertEquals(
+            "Hello",
+            repository.suggestionsForSequence(
+                sequence = "43556",
+                context = EditorContext(textBeforeCursor = "First line\n"),
+                limit = 1,
+            ).single().text,
+        )
+        assertEquals(
+            "hello",
+            repository.suggestionsForSequence(
+                sequence = "43556",
+                context = EditorContext(textBeforeCursor = "First line "),
+                limit = 1,
+            ).single().text,
+        )
+    }
+
+    @Test
+    fun cachedEmptyQuerySeesNewlyLearnedWord() {
+        val repository = WeightedLexiconRepository(emptyList(), emptySet())
+
+        assertTrue(
+            repository.suggestionsForSequence(
+                sequence = "93272",
+                context = EditorContext(textBeforeCursor = "the "),
+                limit = 3,
+            ).isEmpty(),
+        )
+
+        repository.recordAcceptedWord("zebra")
+
+        assertEquals(
+            "zebra",
+            repository.suggestionsForSequence(
+                sequence = "93272",
+                context = EditorContext(textBeforeCursor = "the "),
+                limit = 3,
+            ).single().text,
+        )
+    }
+
+    @Test
+    fun hugeLearnedCountDoesNotOverflowRanking() {
+        val repository = WeightedLexiconRepository(
+            baseEntries = emptyList(),
+            seedTerms = emptySet(),
+            learnedWords = mapOf("zebra" to Int.MAX_VALUE),
+        )
+
+        val suggestions = repository.suggestionsForSequence(
+            sequence = "93272",
+            context = EditorContext(textBeforeCursor = "the "),
+            limit = 1,
+        )
+
+        assertEquals("zebra", suggestions.single().text)
+    }
+}

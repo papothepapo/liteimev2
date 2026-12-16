@@ -28,4 +28,3 @@ object KeyCodes {
     const val DEL = 67
     const val NUMPAD_ENTER = 160
 }
-

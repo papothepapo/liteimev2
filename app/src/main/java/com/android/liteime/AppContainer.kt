@@ -1,6 +1,7 @@
 package com.android.liteime
 
 import android.app.Application
+import android.util.Log
 import androidx.room.Room
 import com.android.liteime.data.AssetLexiconLoader
 import com.android.liteime.data.EmojiRecentRepository
@@ -11,17 +12,18 @@ import com.android.liteime.data.SettingsRepository
 import com.android.liteime.input.DefaultActionDispatcher
 import com.android.liteime.stt.DeepgramSpeechTranscriber
 import com.android.liteime.typing.LexiconRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class AppContainer(
     private val application: Application,
 ) {
-    private val lexiconScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private companion object {
+        const val TAG = "AppContainer"
+    }
 
     val database: LiteImeDatabase by lazy {
         Room.databaseBuilder(
@@ -47,20 +49,36 @@ class AppContainer(
         EmojiRecentRepository(database.emojiRecentDao())
     }
 
-    private val lexiconRepositoryDeferred: Deferred<LexiconRepository> by lazy {
-        lexiconScope.async(start = CoroutineStart.LAZY) {
-            val assetBundle = AssetLexiconLoader(application.assets).load()
-            RoomBackedLexiconRepository(
-                baseEntries = assetBundle.entries,
-                customSeedTerms = assetBundle.seedTerms,
-                learnedWordDao = database.learnedWordDao(),
-            )
+    private val lexiconRepositoryLock = Mutex()
+
+    @Volatile
+    private var lexiconRepository: LexiconRepository? = null
+
+    suspend fun loadLexiconRepository(): LexiconRepository {
+        lexiconRepository?.let { return it }
+        return lexiconRepositoryLock.withLock {
+            lexiconRepository?.let { return@withLock it }
+            val repository = withContext(Dispatchers.IO) {
+                val assetBundle = AssetLexiconLoader(application.assets).load()
+                val learnedWords = try {
+                    database.learnedWordDao().getAll().associate { it.word to it.acceptCount }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.e(TAG, "Unable to load learned words", error)
+                    emptyMap()
+                }
+                RoomBackedLexiconRepository(
+                    baseEntries = assetBundle.entries,
+                    customSeedTerms = assetBundle.seedTerms,
+                    learnedWordDao = database.learnedWordDao(),
+                    initialLearnedWords = learnedWords,
+                )
+            }
+            lexiconRepository = repository
+            repository
         }
     }
 
-    fun loadLexiconRepository(): Deferred<LexiconRepository> = lexiconRepositoryDeferred
-
     fun createSpeechTranscriber(): DeepgramSpeechTranscriber = DeepgramSpeechTranscriber(application)
 }
-
-

@@ -1,0 +1,29 @@
+LiteIME third-party notices
+===========================
+
+Bundled word-frequency data
+---------------------------
+
+File: dictionary-source/frequency-english-50k.tsv
+      (packaged during the build as the lexicon/base.lex asset)
+
+Source: Hermit Dave's FrequencyWords repository
+        https://github.com/hermitdave/FrequencyWords
+        content/2018/en/en_50k.txt at commit
+        525f9b560de45753a5ea01069454e72e9aa541c6
+
+Corpus: OpenSubtitles 2018
+        http://opus.nlpl.eu/OpenSubtitles2018.php
+
+License: Upstream code is MIT-licensed; the frequency-list content is
+         Creative Commons Attribution-ShareAlike 4.0 International
+         (CC BY-SA 4.0).
+         https://creativecommons.org/licenses/by-sa/4.0/
+
+Modifications made for LiteIME: the list was filtered to lowercase ASCII
+words matching `a-z` with optional internal apostrophes, malformed and
+duplicate rows were removed, compact retained ranks were assigned, and the
+result was stored as rank<TAB>word<TAB>count with LF line endings. The adapted
+frequency-list data remains under CC BY-SA 4.0.
+
+The rest of the LiteIME project has not selected a license yet.

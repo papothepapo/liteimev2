@@ -12,4 +12,12 @@ class SupportedKeysTest {
         assertContains(supported, KeyCodes.VOLUME_UP)
         assertContains(supported, KeyCodes.VOLUME_DOWN)
     }
+
+    @Test
+    fun includesVerticalDpadKeysForRemapping() {
+        val supported = SupportedKeys.remappableKeys(volumeKeysDetected = false)
+
+        assertContains(supported, KeyCodes.DPAD_UP)
+        assertContains(supported, KeyCodes.DPAD_DOWN)
+    }
 }

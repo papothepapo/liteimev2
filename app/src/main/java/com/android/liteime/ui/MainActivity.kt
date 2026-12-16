@@ -123,20 +123,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncInputMethodStatus() {
         val component = ComponentName(this, LiteImeService::class.java)
-        val identifiers = setOf(
-            component.flattenToString(),
-            component.flattenToShortString(),
-        )
         val enabledMethods = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ENABLED_INPUT_METHODS,
         ).orEmpty().split(':').filter { it.isNotBlank() }
-        val enabled = enabledMethods.any { it in identifiers }
+        val enabled = enabledMethods.any { ComponentName.unflattenFromString(it) == component }
         val selectedId = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.DEFAULT_INPUT_METHOD,
         )
-        val selected = selectedId != null && selectedId in identifiers
+        val selected = selectedId?.let { ComponentName.unflattenFromString(it) } == component
         imeEnabledStatusView.text = getString(
             if (enabled) R.string.main_ime_enabled else R.string.main_ime_disabled,
         )
@@ -145,4 +141,3 @@ class MainActivity : AppCompatActivity() {
         )
     }
 }
-

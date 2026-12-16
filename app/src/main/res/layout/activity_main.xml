@@ -93,6 +93,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:background="@drawable/bg_card_subtle"
+                android:paddingLeft="@dimen/liteime_status_padding_horizontal"
+                android:paddingTop="@dimen/liteime_status_padding_vertical"
+                android:paddingRight="@dimen/liteime_status_padding_horizontal"
+                android:paddingBottom="@dimen/liteime_status_padding_vertical"
                 android:textColor="@color/liteime_text_muted"
                 android:textSize="@dimen/liteime_meta_text_size" />
 
@@ -188,6 +193,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/liteime_element_spacing"
+                android:background="@drawable/bg_card_subtle"
+                android:paddingLeft="@dimen/liteime_status_padding_horizontal"
+                android:paddingTop="@dimen/liteime_status_padding_vertical"
+                android:paddingRight="@dimen/liteime_status_padding_horizontal"
+                android:paddingBottom="@dimen/liteime_status_padding_vertical"
                 android:textColor="@color/liteime_text_muted"
                 android:textSize="@dimen/liteime_meta_text_size" />
 
@@ -208,4 +218,3 @@
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
-

@@ -1,11 +1,12 @@
 package com.android.liteime.data
 
 import android.util.Log
-import com.android.liteime.typing.LexiconEntry
 import com.android.liteime.typing.EditorContext
+import com.android.liteime.typing.LexiconEntry
 import com.android.liteime.typing.LexiconRepository
 import com.android.liteime.typing.Suggestion
 import com.android.liteime.typing.WeightedLexiconRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +17,7 @@ class RoomBackedLexiconRepository(
     baseEntries: List<LexiconEntry>,
     customSeedTerms: Set<String>,
     private val learnedWordDao: LearnedWordDao,
+    initialLearnedWords: Map<String, Int> = emptyMap(),
 ) : LexiconRepository {
     private companion object {
         const val TAG = "RoomLexiconRepository"
@@ -26,18 +28,8 @@ class RoomBackedLexiconRepository(
     private val delegate = WeightedLexiconRepository(
         baseEntries = baseEntries,
         seedTerms = customSeedTerms,
+        learnedWords = initialLearnedWords,
     )
-
-    init {
-        scope.launch {
-            try {
-                val learnedWords = learnedWordDao.getAll().associate { it.word to it.acceptCount }
-                delegate.primeLearnedWords(learnedWords)
-            } catch (error: Exception) {
-                Log.e(TAG, "Unable to load learned words", error)
-            }
-        }
-    }
 
     override fun suggestionsForSequence(
         sequence: String,
@@ -67,6 +59,8 @@ class RoomBackedLexiconRepository(
                         learnedWordDao.incrementExisting(normalized)
                     }
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 Log.e(TAG, "Unable to persist learned word", error)
             }
@@ -75,4 +69,3 @@ class RoomBackedLexiconRepository(
 
     override fun customSeedTerms(): Set<String> = delegate.customSeedTerms()
 }
-

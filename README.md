@@ -25,4 +25,4 @@ LiteIME is a keypad-first Android IME for hardware phones. It provides T9-style 
 
 - The generated lexicon assets are built from `dictionary-source/` during `preBuild`.
 - `local.properties`, build outputs, and IDE state are ignored and should stay out of git.
-- No license has been selected yet.
+- No license has been selected yet for the project source. Third-party dictionary attribution is documented in `NOTICE` and `dictionary-source/README.md`.

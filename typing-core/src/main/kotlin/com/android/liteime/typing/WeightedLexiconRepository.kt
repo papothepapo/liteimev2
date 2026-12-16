@@ -2,7 +2,6 @@ package com.android.liteime.typing
 
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.max
 
 class WeightedLexiconRepository(
     baseEntries: List<LexiconEntry>,
@@ -11,9 +10,21 @@ class WeightedLexiconRepository(
 ) : LexiconRepository {
     private companion object {
         const val MAX_PREFIX_CANDIDATES = 256
-        const val EXACT_LENGTH_BOOST = 1_000_000
-        const val SEED_BOOST = 100_000
-        const val LEARNED_BOOST = 120_000
+
+        // Seed terms missing from the frequency list get a modest pseudo-frequency
+        // instead of a flat bonus that would outrank every real frequency rank.
+        const val SEED_BASE_WEIGHT = 1_000
+
+        // Ranking is multiplicative in the base weight so length and learning
+        // adjustments cannot overwhelm large frequency differences.
+        const val SCORE_SCALE = 1_000L
+        const val EXACT_LENGTH_MULTIPLIER = 1_500L
+        const val COMPLETION_PENALTY_PER_DIGIT = 100L
+        const val MIN_COMPLETION_MULTIPLIER = 300L
+
+        const val LEARNED_BOOST_PER_ACCEPT = 300
+        const val MAX_LEARNED_ACCEPTS = 20
+
         val WORD_PATTERN = Regex("[a-z]+(?:'[a-z]+)*")
     }
 
@@ -25,13 +36,13 @@ class WeightedLexiconRepository(
     private data class RankedEntry(
         val entry: LexiconEntry,
         val normalizedWord: String,
-        val score: Int,
+        val score: Long,
         val learnedWeight: Int,
     )
 
     private data class QueryKey(
         val sequence: String,
-        val contextTail: Char?,
+        val capitalizeNextWord: Boolean,
         val limit: Int,
     )
 
@@ -49,6 +60,7 @@ class WeightedLexiconRepository(
     private val cacheLock = Any()
     private var cachedQuery: QueryKey? = null
     private var cachedSuggestions: List<Suggestion> = emptyList()
+    private var cacheGeneration = 0L
 
     init {
         val merged = linkedMapOf<String, LexiconEntry>()
@@ -71,7 +83,7 @@ class WeightedLexiconRepository(
                 merged[term] = LexiconEntry(
                     word = term,
                     digitSequence = T9Keypad.sequenceFor(term),
-                    baseWeight = 1,
+                    baseWeight = SEED_BASE_WEIGHT,
                     isSeeded = true,
                     learnedWeight = learnedCounts[term] ?: 0,
                 )
@@ -111,20 +123,23 @@ class WeightedLexiconRepository(
         val normalizedSequence = sequence.trim()
         if (normalizedSequence.isBlank() || limit <= 0) return emptyList()
 
+        val capitalizeNextWord = shouldCapitalizeNextWord(context.textBeforeCursor)
         val key = QueryKey(
             sequence = normalizedSequence,
-            contextTail = context.textBeforeCursor.trimEnd().lastOrNull(),
+            capitalizeNextWord = capitalizeNextWord,
             limit = limit,
         )
+        val queryGeneration: Long
         synchronized(cacheLock) {
             if (key == cachedQuery) return cachedSuggestions
+            queryGeneration = cacheGeneration
         }
 
         val candidates = (entriesByPrefix[normalizedSequence].orEmpty() +
             learnedEntriesByPrefix[normalizedSequence].orEmpty().values)
             .distinctBy { it.normalizedWord }
         if (candidates.isEmpty()) {
-            cache(key, emptyList())
+            cache(key, emptyList(), queryGeneration)
             return emptyList()
         }
 
@@ -146,24 +161,24 @@ class WeightedLexiconRepository(
         val result = ArrayList<Suggestion>(minOf(limit, ranked.size))
         val seenTexts = HashSet<String>(minOf(limit, ranked.size))
         for (candidate in ranked) {
-            val text = applySentenceCase(candidate.entry.word, context)
+            val text = applySentenceCase(candidate.entry.word, capitalizeNextWord)
             if (!seenTexts.add(text)) continue
             result += Suggestion(
                 text = text,
-                score = candidate.score,
+                score = candidate.score.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
                 isLearned = candidate.learnedWeight > 0,
                 isSeeded = candidate.entry.isSeeded,
             )
             if (result.size == limit) break
         }
         val immutableResult = result.toList()
-        cache(key, immutableResult)
+        cache(key, immutableResult, queryGeneration)
         return immutableResult
     }
 
     override fun recordAcceptedWord(word: String) {
         val normalized = normalizeWord(word) ?: return
-        learnedCounts.merge(normalized, 1) { current, increment -> current + increment }
+        learnedCounts.merge(normalized, 1) { current, increment -> safeAdd(current, increment) }
         allEntriesByWord.computeIfAbsent(normalized) {
             IndexedEntry(
                 entry = LexiconEntry(
@@ -179,49 +194,34 @@ class WeightedLexiconRepository(
         invalidateCache()
     }
 
-    fun primeLearnedWords(words: Map<String, Int>) {
-        words.forEach { (word, count) ->
-            val normalized = normalizeWord(word) ?: return@forEach
-            if (count <= 0) return@forEach
-            learnedCounts.merge(normalized, count) { current, loaded -> max(current, loaded) }
-            allEntriesByWord.computeIfAbsent(normalized) {
-                IndexedEntry(
-                    entry = LexiconEntry(
-                        word = normalized,
-                        digitSequence = T9Keypad.sequenceFor(normalized),
-                        baseWeight = 1,
-                        learnedWeight = count,
-                    ),
-                    normalizedWord = normalized,
-                )
-            }
-            ensureLearnedVisibility(normalized)
-        }
-        invalidateCache()
-    }
-
     override fun customSeedTerms(): Set<String> = loweredSeedTerms
 
-    private fun rankEntry(entry: LexiconEntry, learnedWeight: Int, typedSequence: String): Int {
+    private fun rankEntry(entry: LexiconEntry, learnedWeight: Int, typedSequence: String): Long {
         val remainingDigits = (entry.digitSequence.length - typedSequence.length).coerceAtLeast(0)
-        val completionBoost = max(0, 220 - 40 * remainingDigits)
-        val exactLengthBoost = if (remainingDigits == 0) EXACT_LENGTH_BOOST else 0
-        val seedBoost = if (entry.isSeeded) SEED_BOOST else 0
-        val learnedBoost = learnedWeight * LEARNED_BOOST
-        return entry.baseWeight * 10 + exactLengthBoost + completionBoost + seedBoost + learnedBoost
+        val lengthMultiplier = if (remainingDigits == 0) {
+            EXACT_LENGTH_MULTIPLIER
+        } else {
+            (SCORE_SCALE - COMPLETION_PENALTY_PER_DIGIT * remainingDigits)
+                .coerceAtLeast(MIN_COMPLETION_MULTIPLIER)
+        }
+        val cappedLearnedWeight = learnedWeight.coerceIn(0, MAX_LEARNED_ACCEPTS)
+        val learnedBonus = cappedLearnedWeight.toLong() * LEARNED_BOOST_PER_ACCEPT
+        val effectiveWeight = entry.baseWeight.coerceAtLeast(0).toLong() + learnedBonus
+        return effectiveWeight * lengthMultiplier
     }
 
-    private fun applySentenceCase(word: String, context: EditorContext): String {
-        val before = context.textBeforeCursor.trimEnd()
+    private fun shouldCapitalizeNextWord(textBeforeCursor: String): Boolean {
+        val before = textBeforeCursor.trimEnd(' ', '\t')
         val lastChar = before.lastOrNull()
-        val shouldCapitalize =
-            before.isEmpty() ||
-                lastChar == '.' ||
-                lastChar == '!' ||
-                lastChar == '?' ||
-                lastChar == '\n'
-        return if (shouldCapitalize) word.replaceFirstChar { it.titlecase(Locale.US) } else word
+        return before.isEmpty() ||
+            lastChar == '.' ||
+            lastChar == '!' ||
+            lastChar == '?' ||
+            lastChar == '\n'
     }
+
+    private fun applySentenceCase(word: String, capitalizeNextWord: Boolean): String =
+        if (capitalizeNextWord) word.replaceFirstChar { it.titlecase(Locale.US) } else word
 
     private fun normalizeWord(word: String): String? {
         val normalized = word.trim().lowercase(Locale.US)
@@ -251,8 +251,9 @@ class WeightedLexiconRepository(
         }
     }
 
-    private fun cache(key: QueryKey, suggestions: List<Suggestion>) {
+    private fun cache(key: QueryKey, suggestions: List<Suggestion>, generation: Long) {
         synchronized(cacheLock) {
+            if (generation != cacheGeneration) return
             cachedQuery = key
             cachedSuggestions = suggestions
         }
@@ -260,9 +261,12 @@ class WeightedLexiconRepository(
 
     private fun invalidateCache() {
         synchronized(cacheLock) {
+            cacheGeneration += 1
             cachedQuery = null
             cachedSuggestions = emptyList()
         }
     }
-}
 
+    private fun safeAdd(current: Int, increment: Int): Int =
+        if (current >= Int.MAX_VALUE - increment) Int.MAX_VALUE else current + increment
+}

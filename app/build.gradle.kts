@@ -22,33 +22,32 @@ abstract class GenerateLexiconAssetsTask : DefaultTask() {
         val frequencyRows = linkedMapOf<String, FrequencyRow>()
         sourceFiles.files.sortedBy { it.name }.forEach { file ->
             file.forEachLine { line ->
+                if (line.isBlank()) return@forEachLine
                 val parts = line.split('\t')
-                if (parts.size < 3) return@forEachLine
-                val rank = parts[0].toIntOrNull() ?: return@forEachLine
-                val word = normalizeWord(parts[1]) ?: return@forEachLine
-                val frequency = parts[2].toLongOrNull() ?: return@forEachLine
+                check(parts.size == 3) { "Malformed lexicon row in ${file.name}: $line" }
+                val rank = parts[0].toIntOrNull()
+                    ?: error("Invalid rank in ${file.name}: $line")
+                val word = normalizeWord(parts[1])
+                    ?: error("Invalid word in ${file.name}: $line")
+                val frequency = parts[2].toLongOrNull()
+                    ?: error("Invalid frequency in ${file.name}: $line")
                 frequencyRows.putIfAbsent(word, FrequencyRow(rank, frequency))
             }
         }
-
-        val customSeedTerms = customSeedFile.get().asFile.readLines()
-            .asSequence()
-            .mapNotNull(::normalizeWord)
-            .toSet()
 
         val lexiconDir = outputDir.dir("lexicon").get().asFile.apply { mkdirs() }
         val lexiconFile = lexiconDir.resolve("base.lex")
         val seedFile = lexiconDir.resolve("custom_seed.txt")
 
         DataOutputStream(lexiconFile.outputStream().buffered()).use { output ->
-            val allWords = (frequencyRows.keys + customSeedTerms)
-                .distinct()
-                .sortedWith(compareBy<String> { frequencyRows[it]?.rank ?: Int.MAX_VALUE }.thenBy { it })
-                .mapIndexed { index, word ->
-                    val row = frequencyRows[word]
-                    val rank = row?.rank ?: (frequencyRows.size + index + 1)
+            val allWords = frequencyRows.entries
+                .sortedWith(
+                    compareBy<Map.Entry<String, FrequencyRow>> { it.value.rank }
+                        .thenBy { it.key },
+                )
+                .map { (word, row) ->
                     val sequence = word.mapNotNull(::digitFor).joinToString("")
-                    Triple(word, sequence, frequencyWeight(rank))
+                    Triple(word, sequence, frequencyWeight(row.rank))
                 }
                 .filter { (_, sequence, _) -> sequence.isNotBlank() }
 
@@ -167,4 +166,3 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }
-

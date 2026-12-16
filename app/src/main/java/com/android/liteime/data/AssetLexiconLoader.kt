@@ -44,4 +44,3 @@ class AssetLexiconLoader(
         const val TAG = "AssetLexiconLoader"
     }
 }
-

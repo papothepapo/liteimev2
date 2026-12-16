@@ -14,5 +14,3 @@ enum class InputMode(val label: String) {
         NUMERIC -> PREDICTIVE_EN
     }
 }
-
-
