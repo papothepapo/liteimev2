@@ -15,6 +15,7 @@ class DebugComposeActivity : AppCompatActivity() {
 
         val input = findViewById<EditText>(R.id.debugEditText)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        input.showSoftInputOnFocus = false
         input.requestFocus()
 
         findViewById<Button>(R.id.showKeyboardButton).setOnClickListener {
